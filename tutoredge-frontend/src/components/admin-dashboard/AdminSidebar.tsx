@@ -16,6 +16,7 @@ import {
   Shield,
   Sparkles,
   Crown,
+  Globe,
 } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -79,6 +80,13 @@ const navLinks = [
     icon: PlusCircle,
     gradient: 'from-violet-500 to-purple-600',
     badge: 'New'
+  },
+  {
+    href: "/admin/doubt-experts",
+    label: "Doubt Expert Role",
+    icon: Globe,
+    gradient: 'from-cyan-500 to-indigo-600',
+    badge: 'Global'
   },
   {
     href: "/admin/monetization",

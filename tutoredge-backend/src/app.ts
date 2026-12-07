@@ -38,6 +38,7 @@ import webhookRoutes from "./routes/webhook.routes";
 import notificationRoutes from "./routes/notification.routes";
 import adminMonetizationRoutes from "./routes/adminMonetization.routes";
 import healthRoutes from "./routes/health.routes";
+import doubtExpertRoutes from "./routes/doubtExpert.routes";
 import { initializeFirebaseAdmin } from "./config/firebaseAdmin";
 
 // Initialize Firebase Admin SDK for FCM Push Notifications
@@ -171,6 +172,7 @@ app.register(contactRoutes, { prefix: "/api/v1" });
   app.register(webhookRoutes, { prefix: "/api/v1/webhook" });
   app.register(notificationRoutes, { prefix: "/api/v1/notifications" });
   app.register(adminMonetizationRoutes, { prefix: "/api/v1/admin/monetization" });
+  app.register(doubtExpertRoutes, { prefix: "/api/v1" });
 
   return app;
 }

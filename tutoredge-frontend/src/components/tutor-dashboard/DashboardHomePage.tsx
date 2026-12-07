@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/router";
 import api from "@/lib/apiClient";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   Users,
   ClipboardList,
@@ -17,6 +19,9 @@ import {
   TrendingDown,
   CheckCircle,
   Sparkles,
+  Home,
+  Globe,
+  Lock,
 } from "lucide-react";
 import {
   LineChart,
@@ -35,6 +40,7 @@ import {
 import Link from "next/link";
 import MembershipBadge from "@/components/badges/MembershipBadge";
 import NotificationPermissionCard from "@/components/notifications/NotificationPermissionCard";
+import DoubtExpertDashboardSection from "@/components/tutor-dashboard/DoubtExpertDashboardSection";
 
 /* =========================
    TYPES
@@ -48,6 +54,7 @@ type Tutor = {
   membershipType?: string;
   currentPlanSlug?: string;
   revenueSharePercentage?: number;
+  isDoubtExpert?: boolean;
 };
 
 type SubscriptionPlan = {
@@ -93,11 +100,30 @@ type LeadStats = {
 };
 
 const DashboardHomePage = () => {
+  const router = useRouter();
   const [tutor, setTutor] = useState<Tutor | null>(null);
   const [subscription, setSubscription] = useState<Subscription | null>(null);
   const [walletSummary, setWalletSummary] = useState<WalletSummary | null>(null);
   const [leadStats, setLeadStats] = useState<LeadStats>({ newLeads: 0, myLeads: 0 });
   const [loading, setLoading] = useState(true);
+  const [activeRole, setActiveRole] = useState<"home_tutor" | "doubt_expert">("home_tutor");
+  const [slideDirection, setSlideDirection] = useState<number>(1);
+
+  const handleRoleSwitch = (nextRole: "home_tutor" | "doubt_expert") => {
+    if (nextRole === activeRole) return;
+    setSlideDirection(nextRole === "doubt_expert" ? 1 : -1);
+    setActiveRole(nextRole);
+  };
+
+  useEffect(() => {
+    if (router.query.role === "doubt_expert") {
+      setSlideDirection(1);
+      setActiveRole("doubt_expert");
+    } else if (router.query.role === "home_tutor") {
+      setSlideDirection(-1);
+      setActiveRole("home_tutor");
+    }
+  }, [router.query.role]);
 
   /* =========================
      FETCH DATA
@@ -165,232 +191,342 @@ const DashboardHomePage = () => {
   const creditPercentage = totalCredits > 0 ? (availableCredits / totalCredits) * 100 : 0;
 
   return (
-    <div className="space-y-8">
-      {/* WELCOME HEADER */}
-      <div className="mb-6 rounded-2xl bg-gradient-to-r from-indigo-600 via-blue-600 to-purple-600 p-8 text-white shadow-xl">
-        <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
-          <div className="flex-1">
-            <div className="flex items-center gap-3 flex-wrap mb-2">
-              <h1 className="text-4xl font-bold">
-                Welcome back, {tutor?.fullName || "Tutor"}! 👋
-              </h1>
-              <MembershipBadge
-                membershipType={(tutor?.membershipType as any) || "free"}
-                currentPlanSlug={(tutor?.currentPlanSlug as any) || "free"}
-                revenueSharePercentage={tutor?.revenueSharePercentage}
-                size="lg"
-                showLabel={true}
+    <div className="space-y-6 overflow-x-hidden">
+      {/* ROLE SWITCHER SLIDER: HOME TUTOR <-> DOUBT EXPERT */}
+      <div className="rounded-2xl bg-white p-3 sm:p-4 shadow-sm border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+            Dashboard Role Mode
+          </p>
+          <p className="text-sm font-semibold text-slate-700">
+            {activeRole === "home_tutor"
+              ? "Home Tutor Workspace (Local Leads & Classes)"
+              : tutor?.isDoubtExpert
+              ? "Doubt Expert Workspace (Other-Country Leads)"
+              : "Doubt Expert Role (Admin Approval Required)"}
+          </p>
+        </div>
+
+        <div
+          role="tablist"
+          aria-label="Tutor Role Switcher"
+          className="relative inline-grid grid-cols-2 rounded-xl bg-slate-100 p-1.5 border border-slate-200 w-full sm:w-[340px]"
+        >
+          {/* Home Tutor Tab */}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeRole === "home_tutor"}
+            onClick={() => handleRoleSwitch("home_tutor")}
+            className={`relative z-10 flex items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-xs sm:text-sm font-bold transition-colors duration-200 ${
+              activeRole === "home_tutor"
+                ? "text-white"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            {activeRole === "home_tutor" && (
+              <motion.span
+                layoutId="tutorRoleSliderPill"
+                transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                className="absolute inset-0 rounded-lg bg-gradient-to-r from-indigo-600 to-purple-600 shadow-md -z-10"
               />
-            </div>
-            <p className="mt-2 text-indigo-100">
-              Here's your subscription and monetization overview
-            </p>
-          </div>
-          <div className={`rounded-xl px-6 py-3 ${planBadgeColor} shadow-lg whitespace-nowrap`}>
-            <p className="text-sm font-medium">Current Plan</p>
-            <p className="text-2xl font-bold">{currentPlan}</p>
-          </div>
+            )}
+            <Home className="h-4 w-4 shrink-0" />
+            <span>Home Tutor</span>
+          </button>
+
+          {/* Doubt Expert Tab */}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeRole === "doubt_expert"}
+            onClick={() => handleRoleSwitch("doubt_expert")}
+            className={`relative z-10 flex items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-xs sm:text-sm font-bold transition-colors duration-200 ${
+              activeRole === "doubt_expert"
+                ? "text-white"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            {activeRole === "doubt_expert" && (
+              <motion.span
+                layoutId="tutorRoleSliderPill"
+                transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                className={`absolute inset-0 rounded-lg shadow-md -z-10 ${
+                  tutor?.isDoubtExpert
+                    ? "bg-gradient-to-r from-cyan-600 to-indigo-600"
+                    : "bg-gradient-to-r from-slate-700 to-slate-800"
+                }`}
+              />
+            )}
+            <Globe className="h-4 w-4 shrink-0" />
+            <span>Doubt Expert</span>
+            {!tutor?.isDoubtExpert ? (
+              <Lock className="h-3.5 w-3.5 shrink-0 opacity-85" />
+            ) : (
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  activeRole === "doubt_expert" ? "bg-emerald-300" : "bg-emerald-500"
+                }`}
+                title="Enabled by Admin"
+              />
+            )}
+          </button>
         </div>
       </div>
 
-      {/* NOTIFICATION PERMISSION CARD */}
-      <NotificationPermissionCard />
-
-      {/* MONETIZATION CARDS */}
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
-        {/* Current Plan */}
-        <Link href="/tutor/subscription">
-          <MonetizationCard
-            title="Current Plan"
-            value={currentPlan}
-            subtitle={
-              subscription?.status === "active"
-                ? `Expires: ${new Date(subscription.expiryDate).toLocaleDateString()}`
-                : "Inactive"
-            }
-            icon={Award}
-            color="indigo"
-          />
-        </Link>
-
-        {/* Credits Card with Detailed Tracking */}
-        <Link href="/tutor/credits">
-          <div className="group cursor-pointer rounded-2xl bg-gradient-to-br from-yellow-50 to-amber-50 p-6 shadow-sm border-2 border-yellow-200 hover:shadow-lg transition-all">
-            <div className="flex items-start justify-between mb-4">
-              <div className="flex-1">
-                <p className="text-sm font-semibold text-yellow-900 flex items-center gap-1.5">
-                  <Zap className="h-4 w-4" />
-                  Lead Credits
-                </p>
-              </div>
-              <div className="rounded-xl p-2 bg-yellow-500 text-white">
-                <Zap className="h-5 w-5" />
-              </div>
-            </div>
-
-            {/* Big Number */}
-            <div className="mb-3">
-              <div className="flex items-baseline gap-2">
-                <span className="text-4xl font-black text-yellow-900">{availableCredits}</span>
-                <span className="text-lg text-yellow-600">available</span>
-              </div>
-            </div>
-
-            {/* Free vs Purchased Breakdown */}
-            <div className="space-y-2 mb-3">
-              {/* Free Credits */}
-              <div className="flex items-center justify-between text-xs">
-                <span className="flex items-center gap-1.5 text-emerald-700">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                  Free Credits
-                </span>
-                <span className="font-bold text-emerald-800">{freeCreditsAvailable}/{freeCreditsTotal}</span>
-              </div>
-              
-              {/* Purchased Credits */}
-              {totalPurchased > 0 && (
-                <div className="flex items-center justify-between text-xs">
-                  <span className="flex items-center gap-1.5 text-blue-700">
-                    <span className="w-2 h-2 rounded-full bg-blue-500"></span>
-                    Purchased
-                  </span>
-                  <span className="font-bold text-blue-800">{purchasedCreditsAvailable}</span>
+      {/* SLIDING CONTENT PANEL */}
+      <AnimatePresence mode="wait" initial={false}>
+        {activeRole === "home_tutor" ? (
+          <motion.div
+            key="home_tutor"
+            initial={{ opacity: 0, x: slideDirection * 48 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: slideDirection * -48 }}
+            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+            className="space-y-8"
+          >
+            {/* WELCOME HEADER */}
+            <div className="mb-6 rounded-2xl bg-gradient-to-r from-indigo-600 via-blue-600 to-purple-600 p-8 text-white shadow-xl">
+              <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
+                <div className="flex-1">
+                  <div className="flex items-center gap-3 flex-wrap mb-2">
+                    <h1 className="text-4xl font-bold">
+                      Welcome back, {tutor?.fullName || "Tutor"}! 👋
+                    </h1>
+                    <MembershipBadge
+                      membershipType={(tutor?.membershipType as any) || "free"}
+                      currentPlanSlug={(tutor?.currentPlanSlug as any) || "free"}
+                      revenueSharePercentage={tutor?.revenueSharePercentage}
+                      size="lg"
+                      showLabel={true}
+                    />
+                  </div>
+                  <p className="mt-2 text-indigo-100">
+                    Here's your subscription and monetization overview
+                  </p>
                 </div>
-              )}
-              
-              {/* Used Credits */}
-              <div className="flex items-center justify-between text-xs">
-                <span className="flex items-center gap-1.5 text-gray-600">
-                  <span className="w-2 h-2 rounded-full bg-gray-400"></span>
-                  Used
-                </span>
-                <span className="font-bold text-gray-700">{usedCredits}</span>
+                <div className={`rounded-xl px-6 py-3 ${planBadgeColor} shadow-lg whitespace-nowrap`}>
+                  <p className="text-sm font-medium">Current Plan</p>
+                  <p className="text-2xl font-bold">{currentPlan}</p>
+                </div>
               </div>
             </div>
 
-            {/* Progress Bar */}
-            <div className="mb-3">
-              <div className="h-2.5 bg-yellow-200 rounded-full overflow-hidden flex">
-                {/* Free credits portion */}
-                {freeCreditsAvailable > 0 && (
-                  <div
-                    className="h-full bg-gradient-to-r from-emerald-500 to-green-500 transition-all duration-500"
-                    style={{ width: `${(freeCreditsAvailable / totalCredits) * 100}%` }}
-                  />
-                )}
-                {/* Purchased credits portion */}
-                {purchasedCreditsAvailable > 0 && (
-                  <div
-                    className="h-full bg-gradient-to-r from-blue-500 to-cyan-500 transition-all duration-500"
-                    style={{ width: `${(purchasedCreditsAvailable / totalCredits) * 100}%` }}
-                  />
-                )}
-              </div>
-            </div>
+            {/* NOTIFICATION PERMISSION CARD */}
+            <NotificationPermissionCard />
 
-            {/* Action Text */}
-            <div className="flex items-center justify-between pt-2 border-t border-yellow-200">
-              <span className="text-xs font-medium text-yellow-700">
-                {availableCredits === 0 ? "Buy More Credits" : "View Details"}
-              </span>
-              <ArrowUpRight className="h-4 w-4 text-yellow-600 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
-            </div>
-          </div>
-        </Link>
-
-        {/* New Leads */}
-        <Link href="/tutor/leads/marketplace">
-          <MonetizationCard
-            title="New Leads"
-            value={leadStats.newLeads}
-            subtitle="Available to unlock"
-            icon={Eye}
-            color="green"
-          />
-        </Link>
-
-        {/* Total Earnings */}
-        <Link href="/tutor/wallet">
-          <MonetizationCard
-            title="Earnings"
-            value={`₹${walletSummary?.wallet?.availableBalance ?? 0}`}
-            subtitle={`Total: ₹${walletSummary?.wallet?.totalEarned ?? 0}`}
-            icon={Wallet}
-            color="purple"
-          />
-        </Link>
-      </div>
-
-      {/* SECONDARY STATS */}
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-        <StatCard
-          title="My Leads"
-          value={leadStats.myLeads}
-          icon={ClipboardList}
-          link="/tutor/leads/my-leads"
-        />
-        <StatCard
-          title="Active Conversions"
-          value={walletSummary?.conversions?.active ?? 0}
-          icon={Users}
-        />
-        <StatCard
-          title="Total Commission Paid"
-          value={`₹${walletSummary?.wallet?.totalCommissionPaid ?? 0}`}
-          icon={IndianRupee}
-        />
-      </div>
-
-      {/* QUICK ACTIONS */}
-      <div className="rounded-2xl bg-white p-6 shadow-sm border">
-        <h2 className="mb-4 text-xl font-semibold text-slate-800">Quick Actions</h2>
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
-          <Link href="/tutor/subscription">
-            <button className="w-full rounded-xl border-2 border-indigo-200 bg-indigo-50 px-4 py-3 text-sm font-medium text-indigo-700 hover:bg-indigo-100 transition">
-              Upgrade Plan
-            </button>
-          </Link>
-          <Link href="/tutor/credits">
-            <button className="w-full rounded-xl border-2 border-yellow-200 bg-yellow-50 px-4 py-3 text-sm font-medium text-yellow-700 hover:bg-yellow-100 transition">
-              Buy Credits
-            </button>
-          </Link>
-          <Link href="/tutor/leads/marketplace">
-            <button className="w-full rounded-xl border-2 border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-700 hover:bg-green-100 transition">
-              Browse Leads
-            </button>
-          </Link>
-          <Link href="/tutor/analytics">
-            <button className="w-full rounded-xl border-2 border-purple-200 bg-purple-50 px-4 py-3 text-sm font-medium text-purple-700 hover:bg-purple-100 transition">
-              View Analytics
-            </button>
-          </Link>
-        </div>
-      </div>
-
-      {/* FEATURE HIGHLIGHT */}
-      {subscription?.planId?.slug === "free" && (
-        <div className="rounded-2xl bg-gradient-to-r from-yellow-50 to-amber-50 border-2 border-yellow-200 p-6">
-          <div className="flex items-start gap-4">
-            <div className="rounded-full bg-yellow-500 p-3">
-              <Zap className="h-6 w-6 text-white" />
-            </div>
-            <div className="flex-1">
-              <h3 className="text-lg font-semibold text-slate-800">
-                Unlock More with Premium Plans!
-              </h3>
-              <p className="mt-1 text-slate-600">
-                Get more credits, priority matching, featured profile, and exclusive benefits.
-              </p>
+            {/* MONETIZATION CARDS */}
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
+              {/* Current Plan */}
               <Link href="/tutor/subscription">
-                <button className="mt-4 rounded-xl bg-yellow-500 px-6 py-2 text-sm font-medium text-white hover:bg-yellow-600 transition">
-                  View Plans
-                </button>
+                <MonetizationCard
+                  title="Current Plan"
+                  value={currentPlan}
+                  subtitle={
+                    subscription?.status === "active"
+                      ? `Expires: ${new Date(subscription.expiryDate).toLocaleDateString()}`
+                      : "Inactive"
+                  }
+                  icon={Award}
+                  color="indigo"
+                />
+              </Link>
+
+              {/* Credits Card with Detailed Tracking */}
+              <Link href="/tutor/credits">
+                <div className="group cursor-pointer rounded-2xl bg-gradient-to-br from-yellow-50 to-amber-50 p-6 shadow-sm border-2 border-yellow-200 hover:shadow-lg transition-all">
+                  <div className="flex items-start justify-between mb-4">
+                    <div className="flex-1">
+                      <p className="text-sm font-semibold text-yellow-900 flex items-center gap-1.5">
+                        <Zap className="h-4 w-4" />
+                        Lead Credits
+                      </p>
+                    </div>
+                    <div className="rounded-xl p-2 bg-yellow-500 text-white">
+                      <Zap className="h-5 w-5" />
+                    </div>
+                  </div>
+
+                  {/* Big Number */}
+                  <div className="mb-3">
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-4xl font-black text-yellow-900">{availableCredits}</span>
+                      <span className="text-lg text-yellow-600">available</span>
+                    </div>
+                  </div>
+
+                  {/* Free vs Purchased Breakdown */}
+                  <div className="space-y-2 mb-3">
+                    {/* Free Credits */}
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="flex items-center gap-1.5 text-emerald-700">
+                        <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                        Free Credits
+                      </span>
+                      <span className="font-bold text-emerald-800">{freeCreditsAvailable}/{freeCreditsTotal}</span>
+                    </div>
+                    
+                    {/* Purchased Credits */}
+                    {totalPurchased > 0 && (
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="flex items-center gap-1.5 text-blue-700">
+                          <span className="w-2 h-2 rounded-full bg-blue-500"></span>
+                          Purchased
+                        </span>
+                        <span className="font-bold text-blue-800">{purchasedCreditsAvailable}</span>
+                      </div>
+                    )}
+                    
+                    {/* Used Credits */}
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="flex items-center gap-1.5 text-gray-600">
+                        <span className="w-2 h-2 rounded-full bg-gray-400"></span>
+                        Used
+                      </span>
+                      <span className="font-bold text-gray-700">{usedCredits}</span>
+                    </div>
+                  </div>
+
+                  {/* Progress Bar */}
+                  <div className="mb-3">
+                    <div className="h-2.5 bg-yellow-200 rounded-full overflow-hidden flex">
+                      {/* Free credits portion */}
+                      {freeCreditsAvailable > 0 && (
+                        <div
+                          className="h-full bg-gradient-to-r from-emerald-500 to-green-500 transition-all duration-500"
+                          style={{ width: `${(freeCreditsAvailable / totalCredits) * 100}%` }}
+                        />
+                      )}
+                      {/* Purchased credits portion */}
+                      {purchasedCreditsAvailable > 0 && (
+                        <div
+                          className="h-full bg-gradient-to-r from-blue-500 to-cyan-500 transition-all duration-500"
+                          style={{ width: `${(purchasedCreditsAvailable / totalCredits) * 100}%` }}
+                        />
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Action Text */}
+                  <div className="flex items-center justify-between pt-2 border-t border-yellow-200">
+                    <span className="text-xs font-medium text-yellow-700">
+                      {availableCredits === 0 ? "Buy More Credits" : "View Details"}
+                    </span>
+                    <ArrowUpRight className="h-4 w-4 text-yellow-600 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                  </div>
+                </div>
+              </Link>
+
+              {/* New Leads */}
+              <Link href="/tutor/leads/marketplace">
+                <MonetizationCard
+                  title="New Leads"
+                  value={leadStats.newLeads}
+                  subtitle="Available to unlock"
+                  icon={Eye}
+                  color="green"
+                />
+              </Link>
+
+              {/* Total Earnings */}
+              <Link href="/tutor/wallet">
+                <MonetizationCard
+                  title="Earnings"
+                  value={`₹${walletSummary?.wallet?.availableBalance ?? 0}`}
+                  subtitle={`Total: ₹${walletSummary?.wallet?.totalEarned ?? 0}`}
+                  icon={Wallet}
+                  color="purple"
+                />
               </Link>
             </div>
-          </div>
-        </div>
-      )}
+
+            {/* SECONDARY STATS */}
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+              <StatCard
+                title="My Leads"
+                value={leadStats.myLeads}
+                icon={ClipboardList}
+                link="/tutor/leads/my-leads"
+              />
+              <StatCard
+                title="Active Conversions"
+                value={walletSummary?.conversions?.active ?? 0}
+                icon={Users}
+              />
+              <StatCard
+                title="Total Commission Paid"
+                value={`₹${walletSummary?.wallet?.totalCommissionPaid ?? 0}`}
+                icon={IndianRupee}
+              />
+            </div>
+
+            {/* QUICK ACTIONS */}
+            <div className="rounded-2xl bg-white p-6 shadow-sm border">
+              <h2 className="mb-4 text-xl font-semibold text-slate-800">Quick Actions</h2>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
+                <Link href="/tutor/subscription">
+                  <button className="w-full rounded-xl border-2 border-indigo-200 bg-indigo-50 px-4 py-3 text-sm font-medium text-indigo-700 hover:bg-indigo-100 transition">
+                    Upgrade Plan
+                  </button>
+                </Link>
+                <Link href="/tutor/credits">
+                  <button className="w-full rounded-xl border-2 border-yellow-200 bg-yellow-50 px-4 py-3 text-sm font-medium text-yellow-700 hover:bg-yellow-100 transition">
+                    Buy Credits
+                  </button>
+                </Link>
+                <Link href="/tutor/leads/marketplace">
+                  <button className="w-full rounded-xl border-2 border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-700 hover:bg-green-100 transition">
+                    Browse Leads
+                  </button>
+                </Link>
+                <Link href="/tutor/analytics">
+                  <button className="w-full rounded-xl border-2 border-purple-200 bg-purple-50 px-4 py-3 text-sm font-medium text-purple-700 hover:bg-purple-100 transition">
+                    View Analytics
+                  </button>
+                </Link>
+              </div>
+            </div>
+
+            {/* FEATURE HIGHLIGHT */}
+            {subscription?.planId?.slug === "free" && (
+              <div className="rounded-2xl bg-gradient-to-r from-yellow-50 to-amber-50 border-2 border-yellow-200 p-6">
+                <div className="flex items-start gap-4">
+                  <div className="rounded-full bg-yellow-500 p-3">
+                    <Zap className="h-6 w-6 text-white" />
+                  </div>
+                  <div className="flex-1">
+                    <h3 className="text-lg font-semibold text-slate-800">
+                      Unlock More with Premium Plans!
+                    </h3>
+                    <p className="mt-1 text-slate-600">
+                      Get more credits, priority matching, featured profile, and exclusive benefits.
+                    </p>
+                    <Link href="/tutor/subscription">
+                      <button className="mt-4 rounded-xl bg-yellow-500 px-6 py-2 text-sm font-medium text-white hover:bg-yellow-600 transition">
+                        View Plans
+                      </button>
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            )}
+          </motion.div>
+        ) : (
+          <motion.div
+            key="doubt_expert"
+            initial={{ opacity: 0, x: slideDirection * 48 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: slideDirection * -48 }}
+            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <DoubtExpertDashboardSection
+              isDoubtExpert={Boolean(tutor?.isDoubtExpert)}
+              tutorName={tutor?.fullName}
+              onSwitchToHomeTutor={() => handleRoleSwitch("home_tutor")}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

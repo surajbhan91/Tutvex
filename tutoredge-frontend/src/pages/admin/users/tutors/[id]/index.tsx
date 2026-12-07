@@ -20,7 +20,9 @@ import {
   Monitor,
   CheckCircle,
   XCircle,
+  Globe,
 } from "lucide-react";
+import toast from "react-hot-toast";
 
 export default function TutorViewPage() {
   const router = useRouter();
@@ -48,6 +50,22 @@ export default function TutorViewPage() {
   const updateStatus = async (status: "approved" | "rejected") => {
     await apiClient.patch(`/admin/tutors/${id}`, { status });
     fetchTutor();
+  };
+
+  const toggleDoubtExpert = async () => {
+    if (!tutor) return;
+    const nextValue = !tutor.isDoubtExpert;
+    try {
+      await apiClient.patch(`/admin/tutors/${id}/doubt-expert`, {
+        isDoubtExpert: nextValue,
+      });
+      toast.success(
+        nextValue ? "Added to Doubt Expert role!" : "Removed from Doubt Expert role"
+      );
+      fetchTutor();
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || "Failed to update Doubt Expert role");
+    }
   };
 
   if (loading)
@@ -109,11 +127,29 @@ export default function TutorViewPage() {
               <span className="px-3 py-1 text-xs font-medium rounded-full bg-blue-100 text-blue-700">
                 Profile {tutor.isProfileComplete ? "Complete" : "Incomplete"}
               </span>
+
+              {tutor.isDoubtExpert && (
+                <span className="px-3 py-1 text-xs font-bold rounded-full bg-cyan-100 text-cyan-800 border border-cyan-200 inline-flex items-center gap-1">
+                  <Globe size={13} /> Doubt Expert Enabled
+                </span>
+              )}
             </div>
           </div>
 
           {/* Actions */}
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3">
+            <button
+              onClick={toggleDoubtExpert}
+              className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition ${
+                tutor.isDoubtExpert
+                  ? "bg-cyan-50 text-cyan-800 border border-cyan-300 hover:bg-cyan-100"
+                  : "bg-indigo-600 text-white hover:bg-indigo-700"
+              }`}
+            >
+              <Globe size={18} />
+              {tutor.isDoubtExpert ? "Remove Doubt Expert" : "Add to Doubt Expert"}
+            </button>
+
             <button
               onClick={() => updateStatus("approved")}
               className="inline-flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 transition"

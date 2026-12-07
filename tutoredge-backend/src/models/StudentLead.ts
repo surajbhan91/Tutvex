@@ -2,6 +2,7 @@ import { Schema, model, Document, Types } from "mongoose";
 
 export type LeadStatus = "new" | "active" | "assigned" | "closed" | "expired";
 export type TeachingMode = "online" | "home" | "hybrid";
+export type LeadRoleType = "home_tutor" | "doubt_expert";
 
 export type LeadAvailability = "active" | "already_filled";
 
@@ -16,7 +17,10 @@ export interface IStudentLead extends Document {
   schoolName?: string; // Student's school name
   subject: string;
   teachingMode: TeachingMode;
+  leadRoleType?: LeadRoleType;
+  currency?: string;
   location: {
+    country?: string;
     city?: string;
     area?: string;
     state?: string;
@@ -54,7 +58,15 @@ const StudentLeadSchema = new Schema<IStudentLead>(
     schoolName: { type: String }, // Student's school name
     subject: { type: String, required: true },
     teachingMode: { type: String, enum: ["online", "home", "hybrid"], required: true },
+    leadRoleType: {
+      type: String,
+      enum: ["home_tutor", "doubt_expert"],
+      default: "home_tutor",
+      index: true,
+    },
+    currency: { type: String, default: "INR", trim: true },
     location: {
+      country: { type: String, default: "India", trim: true },
       city: { type: String },
       area: { type: String },
       state: { type: String },

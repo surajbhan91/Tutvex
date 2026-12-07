@@ -1,14 +1,17 @@
 import React, { useState, useEffect } from 'react';
-import { useSearchParams, useRouter } from 'next/navigation';
+import { useRouter } from 'next/router';
+import Link from 'next/link';
 
 import Button from '@/components/ui/Button';
+import PasswordInput from '@/components/ui/PasswordInput';
 import NavBar from '@/components/navbar/NavBar';
 import Footer from '@/components/landing/Footer';
+import apiClient from '@/lib/apiClient';
 
 const ResetPasswordPage = () => {
-  const searchParams = useSearchParams();
   const router = useRouter();
-  const token = searchParams.get('token');
+  const rawToken = router.query.token;
+  const token = Array.isArray(rawToken) ? rawToken[0] : rawToken;
 
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -16,13 +19,24 @@ const ResetPasswordPage = () => {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    if (!router.isReady) return;
     if (!token) {
       setError('Invalid or expired reset link');
+    } else {
+      setError('');
     }
-  }, [token]);
+  }, [router.isReady, token]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (!token) {
+      return setError('Invalid or expired reset link');
+    }
+
+    if (password.length < 6) {
+      return setError('Password must be at least 6 characters long');
+    }
 
     if (password !== confirmPassword) {
       return setError('Passwords do not match');
@@ -32,27 +46,19 @@ const ResetPasswordPage = () => {
     setError('');
 
     try {
-      const res = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/auth/reset-password`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            token,
-            newPassword: password
-          })
-        }
-      );
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error || 'Reset failed');
-      }
+      await apiClient.post('/auth/reset-password', {
+        token,
+        newPassword: password,
+      });
 
       router.push('/login?reset=success');
     } catch (err: any) {
-      setError(err.message);
+      setError(
+        err?.response?.data?.message ||
+          err?.response?.data?.error ||
+          err?.message ||
+          'Reset failed'
+      );
     } finally {
       setLoading(false);
     }
@@ -64,7 +70,6 @@ const ResetPasswordPage = () => {
 
       <div className="flex flex-1 items-center justify-center px-4 py-12">
         <div className="w-full max-w-md rounded-3xl bg-white p-8 shadow-2xl">
-
           <h2 className="text-2xl font-bold text-center text-purple-600">
             Reset Password
           </h2>
@@ -74,37 +79,43 @@ const ResetPasswordPage = () => {
           </p>
 
           <form onSubmit={handleSubmit} className="space-y-4">
-            <input
-              type="password"
-              placeholder="New Password"
-              className="w-full rounded-xl border py-3 px-4"
+            <PasswordInput
+              label="New Password"
+              placeholder="Minimum 6 characters"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              required
             />
 
-            <input
-              type="password"
-              placeholder="Confirm Password"
-              className="w-full rounded-xl border py-3 px-4"
+            <PasswordInput
+              label="Confirm Password"
+              placeholder="Re-enter new password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              required
             />
 
             {error && (
-              <p className="text-sm text-red-600 text-center">{error}</p>
+              <div className="rounded-xl bg-red-50 border border-red-200 p-3 text-sm text-red-700 text-center">
+                {error}
+              </div>
             )}
 
             <Button
               type="submit"
-              disabled={loading}
-              className="h-12 w-full rounded-xl bg-purple-600 text-white"
+              disabled={loading || !token}
+              className="h-12 w-full rounded-xl bg-purple-600 text-white hover:bg-purple-700"
             >
               {loading ? 'Resetting...' : 'Reset Password'}
             </Button>
-          </form>
 
+            <div className="text-center pt-2">
+              <Link
+                href="/forgot-password"
+                className="text-sm font-medium text-purple-600 hover:underline"
+              >
+                Request a new reset link
+              </Link>
+            </div>
+          </form>
         </div>
       </div>
 

@@ -13,6 +13,9 @@ const EditLeadPage = () => {
   const [saving, setSaving] = useState(false);
   const [lead, setLead] = useState<StudentLead | null>(null);
   const [formData, setFormData] = useState({
+    leadRoleType: "home_tutor",
+    currency: "INR",
+    country: "India",
     studentName: "",
     studentClass: "",
     board: "",
@@ -50,6 +53,9 @@ const EditLeadPage = () => {
 
       // Populate form with existing data
       setFormData({
+        leadRoleType: leadData.leadRoleType || "home_tutor",
+        currency: leadData.currency || "INR",
+        country: leadData.location?.country || "India",
         studentName: leadData.studentName || "",
         studentClass: leadData.studentClass || "",
         board: leadData.board || "",
@@ -104,6 +110,8 @@ const EditLeadPage = () => {
 
       // Prepare payload
       const payload = {
+        leadRoleType: formData.leadRoleType,
+        currency: formData.currency,
         studentName: formData.studentName || undefined,
         studentClass: formData.studentClass,
         board: formData.board || undefined,
@@ -111,6 +119,7 @@ const EditLeadPage = () => {
         subject: formData.subject,
         teachingMode: formData.teachingMode,
         location: {
+          country: formData.country || "India",
           city: formData.city || undefined,
           area: formData.area || undefined,
           state: formData.state || undefined,
@@ -296,6 +305,35 @@ const EditLeadPage = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Lead Role Type
+                </label>
+                <select
+                  name="leadRoleType"
+                  value={formData.leadRoleType}
+                  onChange={handleChange}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                >
+                  <option value="home_tutor">Home Tutor (India)</option>
+                  <option value="doubt_expert">Doubt Expert (Other Country)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Country
+                </label>
+                <input
+                  type="text"
+                  name="country"
+                  value={formData.country}
+                  onChange={handleChange}
+                  placeholder="e.g., India, USA, United Kingdom"
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
                   City
                 </label>
                 <input
@@ -361,7 +399,28 @@ const EditLeadPage = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Budget (₹) <span className="text-red-500">*</span>
+                  Currency
+                </label>
+                <select
+                  name="currency"
+                  value={formData.currency}
+                  onChange={handleChange}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                >
+                  <option value="INR">INR (₹)</option>
+                  <option value="USD">USD ($)</option>
+                  <option value="GBP">GBP (£)</option>
+                  <option value="CAD">CAD (CA$)</option>
+                  <option value="AED">AED</option>
+                  <option value="SGD">SGD (S$)</option>
+                  <option value="AUD">AUD (A$)</option>
+                  <option value="EUR">EUR (€)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Budget ({formData.currency}) <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="number"

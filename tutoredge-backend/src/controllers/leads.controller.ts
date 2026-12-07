@@ -93,9 +93,10 @@ export const leadsController = {
       const LeadUnlock = require("../models/LeadUnlock").default;
       const LeadCreditWallet = require("../models/LeadCreditWallet").default;
 
-      // Get available leads count
+      // Get available leads count (Home Tutor leads)
       const availableLeads = await StudentLead.countDocuments({
-        status: { $ne: "closed" }
+        status: { $ne: "closed" },
+        leadRoleType: { $ne: "doubt_expert" },
       });
 
       // Get unlocked leads count
@@ -373,6 +374,13 @@ export const leadsController = {
       const qualityScore = calculateQualityScore(leadData);
       const dummyParentId = new mongoose.Types.ObjectId();
 
+      const country = leadData.location?.country?.trim() || "India";
+      const isNonIndia = country.toLowerCase() !== "india";
+      const leadRoleType =
+        leadData.leadRoleType === "doubt_expert" || isNonIndia
+          ? "doubt_expert"
+          : "home_tutor";
+
       const newLead = await StudentLead.create({
         parentId: dummyParentId,
         parentName: leadData.parentName,
@@ -384,7 +392,12 @@ export const leadsController = {
         schoolName: leadData.schoolName,
         subject: leadData.subject,
         teachingMode: leadData.teachingMode,
-        location: leadData.location,
+        leadRoleType,
+        currency: leadData.currency || (isNonIndia ? "USD" : "INR"),
+        location: {
+          ...(leadData.location || {}),
+          country,
+        },
         budget: leadData.budget,
         budgetType: leadData.budgetType || "per_month",
         preferredTime: leadData.preferredTime,
@@ -398,29 +411,31 @@ export const leadsController = {
         expiryDate: leadData.expiryDate || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
       });
 
-      // 🔔 SEND FCM NOTIFICATIONS TO MATCHING TUTORS
-      try {
-        const matchingTutorIds = await leadMatchingService.findMatchingTutors(newLead);
-        if (matchingTutorIds.length > 0) {
-          await fcmService.sendNewLeadNotification(matchingTutorIds, {
-            leadId: newLead._id.toString(),
-            subject: newLead.subject,
-            studentClass: newLead.studentClass,
-            location: newLead.location?.city && newLead.location?.area 
-              ? `${newLead.location.area}, ${newLead.location.city}`
-              : newLead.location?.city || undefined,
-          });
+      // 🔔 SEND FCM NOTIFICATIONS TO MATCHING TUTORS (only for Home Tutor leads)
+      if (leadRoleType === "home_tutor") {
+        try {
+          const matchingTutorIds = await leadMatchingService.findMatchingTutors(newLead);
+          if (matchingTutorIds.length > 0) {
+            await fcmService.sendNewLeadNotification(matchingTutorIds, {
+              leadId: newLead._id.toString(),
+              subject: newLead.subject,
+              studentClass: newLead.studentClass,
+              location: newLead.location?.city && newLead.location?.area 
+                ? `${newLead.location.area}, ${newLead.location.city}`
+                : newLead.location?.city || undefined,
+            });
 
-          for (const tutorId of matchingTutorIds) {
-            await notificationService.notifyNewLead(
-              tutorId.toString(),
-              newLead._id.toString(),
-              newLead.subject
-            );
+            for (const tutorId of matchingTutorIds) {
+              await notificationService.notifyNewLead(
+                tutorId.toString(),
+                newLead._id.toString(),
+                newLead.subject
+              );
+            }
           }
+        } catch (notificationError) {
+          console.error("Error sending notifications:", notificationError);
         }
-      } catch (notificationError) {
-        console.error("Error sending notifications:", notificationError);
       }
 
       return reply.status(201).send({
@@ -515,6 +530,7 @@ export const leadsController = {
       
       const leads = await StudentLead.find({
         status: { $ne: "closed" },
+        leadRoleType: { $ne: "doubt_expert" },
       })
         .select("-parentId -parentName -parentPhone -parentEmail")
         .sort({ availability: 1, createdAt: -1 })

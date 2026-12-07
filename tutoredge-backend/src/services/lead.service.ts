@@ -116,9 +116,24 @@ export class LeadService {
       }).distinct("leadId");
     }
 
-    // Build query for active leads
+    // Build query for active Home Tutor leads (exclude Doubt Expert / international leads)
+    const homeTutorScope = {
+      $and: [
+        { $or: [{ leadRoleType: { $exists: false } }, { leadRoleType: "home_tutor" }] },
+        {
+          $or: [
+            { "location.country": { $exists: false } },
+            { "location.country": "" },
+            { "location.country": null },
+            { "location.country": /^india$/i },
+          ],
+        },
+      ],
+    };
+
     const query: any = {
       status: { $ne: "closed" },
+      ...homeTutorScope,
     };
 
     if (unlockedLeadIds && unlockedLeadIds.length > 0) {
@@ -146,16 +161,18 @@ export class LeadService {
 
     // Fallback 1: If no leads found with city/subject filter, relax city/subject filter
     if (leads.length === 0) {
-      const fallbackQuery: any = { status: { $ne: "closed" } };
+      const fallbackQuery: any = { status: { $ne: "closed" }, ...homeTutorScope };
       if (unlockedLeadIds && unlockedLeadIds.length > 0) {
         fallbackQuery._id = { $nin: unlockedLeadIds };
       }
       leads = await StudentLead.find(fallbackQuery).sort({ createdAt: -1 }).limit(100);
     }
 
-    // Fallback 2: If still no leads found (all unlocked), return all active leads
+    // Fallback 2: If still no leads found (all unlocked), return all active Home Tutor leads
     if (leads.length === 0) {
-      leads = await StudentLead.find({ status: { $ne: "closed" } }).sort({ createdAt: -1 }).limit(100);
+      leads = await StudentLead.find({ status: { $ne: "closed" }, ...homeTutorScope })
+        .sort({ createdAt: -1 })
+        .limit(100);
     }
 
     // Calculate match scores

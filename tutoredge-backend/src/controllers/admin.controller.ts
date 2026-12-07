@@ -573,14 +573,32 @@ async adminGetAllTutors(req: any, reply: any) {
       filter.isProfileComplete = req.query.isProfileComplete === "true";
     }
 
-    const tutors = await User.find(filter)
-      .select("-password")
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limit)
-      .lean();
-
-    const total = await User.countDocuments(filter);
+    const [tutors, total] = await Promise.all([
+      User.aggregate([
+        { $match: filter },
+        { $sort: { createdAt: -1 } },
+        { $skip: skip },
+        { $limit: limit },
+        {
+          $set: {
+            profileImage: {
+              $cond: [
+                {
+                  $eq: [
+                    { $substrCP: [{ $ifNull: ["$profileImage", ""] }, 0, 5] },
+                    "data:",
+                  ],
+                },
+                "",
+                { $ifNull: ["$profileImage", ""] },
+              ],
+            },
+          },
+        },
+        { $unset: ["password", "documents", "__v"] },
+      ]),
+      User.countDocuments(filter),
+    ]);
 
     return reply.send({
       success: true,
@@ -625,7 +643,7 @@ async adminGetTutorById(req: any, reply: any) {
 // 🔹 ADMIN: Update Tutor Status
 async adminUpdateTutorStatus(req: any, reply: any) {
   try {
-    const { id } = req.params;
+    const targetId = req.params.tutorId || req.params.id;
     const { status } = req.body; // approved | rejected | pending
 
     if (!["approved", "rejected", "pending"].includes(status)) {
@@ -633,7 +651,7 @@ async adminUpdateTutorStatus(req: any, reply: any) {
     }
 
     const tutor = await User.findOneAndUpdate(
-      { _id: id, role: "tutor" },
+      { _id: targetId, role: "tutor" },
       { status },
       { new: true }
     ).select("-password");
@@ -653,24 +671,50 @@ async adminUpdateTutorStatus(req: any, reply: any) {
   }
 }
 
-// 🔹 ADMIN: Tutor Stats
+// 🔹 ADMIN: Tutor Stats (single fast aggregation)
 async adminTutorStats(req: any, reply: any) {
   try {
-    const totalTutors = await User.countDocuments({ role: "tutor" });
-    const approved = await User.countDocuments({ role: "tutor", status: "approved" });
-    const pending = await User.countDocuments({ role: "tutor", status: "pending" });
-    const profileComplete = await User.countDocuments({
-      role: "tutor",
-      isProfileComplete: true,
-    });
+    const [agg] = await User.aggregate([
+      { $match: { role: "tutor" } },
+      {
+        $group: {
+          _id: null,
+          totalTutors: { $sum: 1 },
+          approved: { $sum: { $cond: [{ $eq: ["$status", "approved"] }, 1, 0] } },
+          pending: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [
+                    { $ne: ["$status", "approved"] },
+                    { $ne: ["$status", "rejected"] },
+                  ],
+                },
+                1,
+                0,
+              ],
+            },
+          },
+          rejected: { $sum: { $cond: [{ $eq: ["$status", "rejected"] }, 1, 0] } },
+          profileComplete: {
+            $sum: { $cond: [{ $eq: ["$isProfileComplete", true] }, 1, 0] },
+          },
+          doubtExperts: {
+            $sum: { $cond: [{ $eq: ["$isDoubtExpert", true] }, 1, 0] },
+          },
+        },
+      },
+    ]);
 
     return reply.send({
       success: true,
       data: {
-        totalTutors,
-        approved,
-        pending,
-        profileComplete,
+        totalTutors: agg?.totalTutors || 0,
+        approved: agg?.approved || 0,
+        pending: agg?.pending || 0,
+        rejected: agg?.rejected || 0,
+        profileComplete: agg?.profileComplete || 0,
+        doubtExperts: agg?.doubtExperts || 0,
       },
     });
   } catch (err) {

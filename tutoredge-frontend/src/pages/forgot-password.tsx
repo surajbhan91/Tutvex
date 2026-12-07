@@ -5,6 +5,7 @@ import React, { useState } from 'react';
 import Button from '@/components/ui/Button';
 import NavBar from '@/components/navbar/NavBar';
 import Footer from '@/components/landing/Footer';
+import apiClient from '@/lib/apiClient';
 
 const ForgotPasswordPage = () => {
   const [email, setEmail] = useState('');
@@ -14,30 +15,33 @@ const ForgotPasswordPage = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanEmail = email.trim();
+    if (!cleanEmail) {
+      setError('Please enter your registered email address');
+      return;
+    }
+
     setLoading(true);
     setError('');
     setMessage('');
 
     try {
-      const res = await fetch(
-        "http://localhost:3001/api/v1/auth/forgot-password",
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email })
-        }
+      const res = await apiClient.post('/auth/forgot-password', {
+        email: cleanEmail,
+      });
+
+      setMessage(
+        res.data?.message ||
+          'Password reset link sent to your email. Please check your inbox and spam folder.'
       );
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error || 'Something went wrong');
-      }
-
-      setMessage('Password reset link sent to your email');
       setEmail('');
     } catch (err: any) {
-      setError(err.message);
+      setError(
+        err?.response?.data?.message ||
+          err?.response?.data?.error ||
+          err?.message ||
+          'Something went wrong'
+      );
     } finally {
       setLoading(false);
     }

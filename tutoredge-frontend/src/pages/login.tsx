@@ -237,6 +237,12 @@ const LoginPage = () => {
                 onChange={(e) => setPassword(e.target.value)}
               />
 
+              {router.query.reset === "success" && (
+                <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm p-3.5 rounded-xl text-center font-medium">
+                  Password reset successful! Please login with your new password.
+                </div>
+              )}
+
               {error && (
                 <div className="bg-red-50 border border-red-200 text-red-700 text-sm p-3.5 rounded-xl text-center font-medium">
                   {error}

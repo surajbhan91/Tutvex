@@ -15,8 +15,10 @@ import {
   Phone,
   UserCheck,
   Download,
+  Globe,
 } from "lucide-react";
 import * as XLSX from "xlsx";
+import toast from "react-hot-toast";
 
 /* -------------------- COMPREHENSIVE CITY NORMALIZER -------------------- */
 const normalizeCity = (c: any): string => {
@@ -76,6 +78,8 @@ export default function AdminTutorsPage() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [classFilter, setClassFilter] = useState("");
   const [profileFilter, setProfileFilter] = useState("all");
+  const [roleTypeFilter, setRoleTypeFilter] = useState<"all" | "doubt_expert" | "home_only">("all");
+  const [togglingId, setTogglingId] = useState<string | null>(null);
 
   const router = useRouter();
 
@@ -92,6 +96,28 @@ export default function AdminTutorsPage() {
       console.error("Failed to fetch tutors", err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleToggleDoubtExpert = async (tutor: any) => {
+    const nextValue = !tutor.isDoubtExpert;
+    try {
+      setTogglingId(tutor._id);
+      await apiClient.patch(`/admin/tutors/${tutor._id}/doubt-expert`, {
+        isDoubtExpert: nextValue,
+      });
+      setTutors((prev) =>
+        prev.map((t) => (t._id === tutor._id ? { ...t, isDoubtExpert: nextValue } : t))
+      );
+      toast.success(
+        nextValue
+          ? `${tutor.fullName || "Tutor"} added to Doubt Expert role`
+          : `${tutor.fullName || "Tutor"} removed from Doubt Expert role`
+      );
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || "Failed to update Doubt Expert role");
+    } finally {
+      setTogglingId(null);
     }
   };
 
@@ -181,6 +207,10 @@ export default function AdminTutorsPage() {
         if (profileFilter === "incomplete" && isComplete) return false;
       }
 
+      // 2.5 Role Type Filter (Doubt Expert vs Home Tutor Only)
+      if (roleTypeFilter === "doubt_expert" && !t.isDoubtExpert) return false;
+      if (roleTypeFilter === "home_only" && t.isDoubtExpert) return false;
+
       // 3. Location / City Filter
       const tutorCity = normalizeCity(
         t.location?.city || t.city || t.location?.area || ""
@@ -234,7 +264,7 @@ export default function AdminTutorsPage() {
 
       return true;
     });
-  }, [search, tutors, city, statusFilter, classFilter, profileFilter]);
+  }, [search, tutors, city, statusFilter, classFilter, profileFilter, roleTypeFilter]);
 
   const resetFilters = () => {
     setSearch("");
@@ -242,10 +272,11 @@ export default function AdminTutorsPage() {
     setStatusFilter("all");
     setClassFilter("");
     setProfileFilter("all");
+    setRoleTypeFilter("all");
   };
 
   const isFiltered = Boolean(
-    search || city || statusFilter !== "all" || classFilter || profileFilter !== "all"
+    search || city || statusFilter !== "all" || classFilter || profileFilter !== "all" || roleTypeFilter !== "all"
   );
 
   const selectedCityName = city ? formatCityName(city) : null;
@@ -492,6 +523,20 @@ export default function AdminTutorsPage() {
                 ))}
               </select>
             </div>
+
+            {/* Doubt Expert Role Filter */}
+            <div className="relative">
+              <Globe className="absolute left-3 top-2.5 text-gray-400 pointer-events-none" size={16} />
+              <select
+                value={roleTypeFilter}
+                onChange={(e) => setRoleTypeFilter(e.target.value as any)}
+                className="w-full pl-9 pr-3 py-2 border rounded-lg text-sm outline-none focus:ring-2 focus:ring-indigo-500 bg-gray-50/50 font-medium"
+              >
+                <option value="all">All Roles</option>
+                <option value="doubt_expert">Doubt Experts</option>
+                <option value="home_only">Home Tutors Only</option>
+              </select>
+            </div>
           </div>
         </div>
 
@@ -530,6 +575,7 @@ export default function AdminTutorsPage() {
                   </th>
                   <th className="px-4 py-4 border-r-2 border-gray-300">Status</th>
                   <th className="px-4 py-4 border-r-2 border-gray-300">Profile</th>
+                  <th className="px-4 py-4 border-r-2 border-gray-300">Doubt Expert Role</th>
                   <th className="px-4 py-4 text-center">Action</th>
                 </tr>
               </thead>
@@ -537,7 +583,7 @@ export default function AdminTutorsPage() {
               <tbody>
                 {filteredTutors.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="text-center py-10 text-gray-500 border-b-2 border-gray-300">
+                    <td colSpan={9} className="text-center py-10 text-gray-500 border-b-2 border-gray-300">
                       <div className="flex flex-col items-center justify-center gap-2">
                         <Filter className="text-gray-300" size={32} />
                         <p className="font-medium text-gray-600">
@@ -641,6 +687,22 @@ export default function AdminTutorsPage() {
                           >
                             {tutor.isProfileComplete ? "COMPLETE" : "INCOMPLETE"}
                           </span>
+                        </td>
+
+                        {/* Doubt Expert Role Toggle */}
+                        <td className="px-4 py-3 border-r-2 border-gray-300">
+                          <button
+                            disabled={togglingId === tutor._id}
+                            onClick={() => handleToggleDoubtExpert(tutor)}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-all disabled:opacity-50 ${
+                              tutor.isDoubtExpert
+                                ? "bg-cyan-50 text-cyan-800 border-cyan-300 hover:bg-cyan-100"
+                                : "bg-gray-50 text-gray-600 border-gray-300 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-300"
+                            }`}
+                          >
+                            <Globe size={13} />
+                            {tutor.isDoubtExpert ? "Doubt Expert ✓" : "+ Add Doubt Expert"}
+                          </button>
                         </td>
 
                         {/* Action */}

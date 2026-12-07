@@ -228,13 +228,14 @@ async getTutorById(req: FastifyRequest, reply: FastifyReply) {
 async forgotPassword(req: FastifyRequest, reply: FastifyReply) {
   try {
     const { email } = req.body as { email: string };
-    await authService.forgotPassword(email);
+    const originHeader = req.headers.origin as string | undefined;
+    await authService.forgotPassword(email, originHeader);
     return reply.send({
       success: true,
       message: "Password reset link sent to email"
     });
   } catch (err: any) {
-    return reply.status(400).send({ error: err.message });
+    return reply.status(400).send({ error: err.message, message: err.message });
   }
 }
 
@@ -248,7 +249,7 @@ async resetPassword(req: FastifyRequest, reply: FastifyReply) {
       message: "Password reset successful"
     });
   } catch (err: any) {
-    return reply.status(400).send({ error: err.message });
+    return reply.status(400).send({ error: err.message, message: err.message });
   }
 }
 

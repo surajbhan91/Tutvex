@@ -130,7 +130,7 @@ async getAllTutors(req: FastifyRequest, reply: FastifyReply) {
     }
 
     const tutors = await User.find(filter)
-      .select("-password -location.pincode -location.coordinates")
+      .select("-password -documents -location.pincode -location.coordinates")
       .sort({ rating: -1, profileViews: -1, createdAt: -1 })
       .skip(skip)
       .limit(limit)

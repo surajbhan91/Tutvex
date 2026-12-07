@@ -86,6 +86,10 @@ location?: TutorLocation;
   subscriptionPriority?: number; // Higher = better priority (0-100)
   revenueSharePercentage?: number; // 50 for first month
 
+  // Doubt Expert Role (Admin controlled)
+  isDoubtExpert?: boolean;
+  doubtExpertApprovedAt?: Date | null;
+
 //  documents 
 
 board10th?: string;
@@ -241,7 +245,11 @@ const UserSchema = new Schema<IUser>(
       default: "free"
     },
     subscriptionPriority: { type: Number, default: 0 }, // 0-100 scale
-    revenueSharePercentage: { type: Number, default: 0 }
+    revenueSharePercentage: { type: Number, default: 0 },
+
+    // 🔹 Doubt Expert Role (Assigned by Admin)
+    isDoubtExpert: { type: Boolean, default: false },
+    doubtExpertApprovedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );

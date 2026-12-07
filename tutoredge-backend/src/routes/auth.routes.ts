@@ -329,7 +329,7 @@ fastify.post(
         type: "object",
         required: ["email"],
         properties: {
-          email: { type: "string", format: "email" }
+          email: { type: "string", minLength: 3 }
         }
       }
     }

@@ -26,23 +26,20 @@ export default function UserManagementPage() {
   useEffect(() => {
     const fetchCounts = async () => {
       try {
-        // Fetch parents
-        const parentsRes = await apiClient.get("/admin/parents");
+        const [parentsRes, statsRes] = await Promise.all([
+          apiClient.get("/admin/parents"),
+          apiClient.get("/admin/tutors/dashboard/stats"),
+        ]);
+
         setParentsCount(parentsRes.data.data?.length || 0);
 
-        // Fetch ALL tutors to get accurate stats
-        const tutorsRes = await apiClient.get("/admin_dashboard/tutors?page=1&limit=5000");
-        const tutors = tutorsRes.data.data || [];
-        
-        // Calculate actual stats
-        const stats = {
-          total: tutors.length,
-          approved: tutors.filter((t: any) => t.status === "approved").length,
-          pending: tutors.filter((t: any) => t.status !== "approved" && t.status !== "rejected").length,
-          rejected: tutors.filter((t: any) => t.status === "rejected").length,
-        };
-        
-        setTutorStats(stats);
+        const s = statsRes.data?.data || {};
+        setTutorStats({
+          total: s.totalTutors || 0,
+          approved: s.approved || 0,
+          pending: s.pending || 0,
+          rejected: s.rejected || 0,
+        });
       } catch (err) {
         console.error("Failed to fetch counts", err);
       } finally {

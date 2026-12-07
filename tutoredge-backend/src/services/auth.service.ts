@@ -4,7 +4,7 @@ import { signJwt } from "../utils/jwt";
 import { config } from "../config/env";
 import ParentRequest from "../models/ParentRequest";
 import jwt from "jsonwebtoken";
-const RESET_SECRET = process.env.RESET_PASSWORD_SECRET || "reset_secret";
+const getResetSecret = () => process.env.RESET_PASSWORD_SECRET || "reset_secret";
 const RESET_EXPIRY = "15m";
 // import bcrypt from "bcrypt";
 // import { sendEmail } from "./utils/sendEmail";
@@ -106,15 +106,15 @@ export class AuthService {
 }
 
   async loginParent(emailOrPhone: string, password: string) {
-    const rawInput = emailOrPhone.trim();
+    const rawInput = (emailOrPhone || "").trim();
     const digitsOnly = rawInput.replace(/\D/g, "");
-    const isPhone = digitsOnly.length >= 10;
+    const isPhone = !rawInput.includes("@") && digitsOnly.length >= 10;
     const query = isPhone
       ? { role: "parent", phone: { $regex: digitsOnly.slice(-10) + "$" } }
       : { role: "parent", email: rawInput.toLowerCase() };
 
     const user = await User.findOne(query);
-    if (!user) throw new Error("Invalid email/phone or password");
+    if (!user || !user.password) throw new Error("Invalid email/phone or password");
 
     const isMatch = await comparePassword(password, user.password);
     if (!isMatch) throw new Error("Invalid email/phone or password");
@@ -192,15 +192,15 @@ async signupTutor(data: Partial<IUser>) {
 
 
   async loginTutor(emailOrPhone: string, password: string) {
-    const rawInput = emailOrPhone.trim();
+    const rawInput = (emailOrPhone || "").trim();
     const digitsOnly = rawInput.replace(/\D/g, "");
-    const isPhone = digitsOnly.length >= 10;
+    const isPhone = !rawInput.includes("@") && digitsOnly.length >= 10;
     const query = isPhone
       ? { role: "tutor", phone: { $regex: digitsOnly.slice(-10) + "$" } }
       : { role: "tutor", email: rawInput.toLowerCase() };
 
     const user = await User.findOne(query);
-    if (!user) throw new Error("Invalid email/phone or password");
+    if (!user || !user.password) throw new Error("Invalid email/phone or password");
 
     const isMatch = await comparePassword(password, user.password);
     if (!isMatch) throw new Error("Invalid email/phone or password");
@@ -272,7 +272,7 @@ async getTutorApplications(status?: string, limit: number = 50) {
 
   const limitValue = Number(limit) || 200;
 
-  // ✅ Query all tutors regardless of phone_verified flag so no application is hidden
+  // ✅ Query tutors without heavy documents or base64 profileImage payloads
   const query: any = {
     role: "tutor"
   };
@@ -281,11 +281,41 @@ async getTutorApplications(status?: string, limit: number = 50) {
     query.status = status;
   }
 
-  const tutors = await User.find(query)
-    .sort({ createdAt: -1 })
-    .limit(limitValue)
-    .select("fullName email phone status createdAt location profileImage documents board10th board12th qualification college yearsOfExperience subjects languages classesTaught")
-    .lean();
+  const tutors = await User.aggregate([
+    { $match: query },
+    { $sort: { createdAt: -1 } },
+    { $limit: limitValue },
+    {
+      $project: {
+        fullName: 1,
+        email: 1,
+        phone: 1,
+        mobileNumber: 1,
+        phoneNumber: 1,
+        status: 1,
+        createdAt: 1,
+        city: 1,
+        state: 1,
+        "location.city": 1,
+        "location.state": 1,
+        qualification: 1,
+        college: 1,
+        yearsOfExperience: 1,
+        profileImage: {
+          $cond: [
+            {
+              $eq: [
+                { $substrCP: [{ $ifNull: ["$profileImage", ""] }, 0, 5] },
+                "data:",
+              ],
+            },
+            "",
+            { $ifNull: ["$profileImage", ""] },
+          ],
+        },
+      },
+    },
+  ]);
 
   return tutors.map((t: any) => ({
     _id: t._id.toString(),
@@ -297,9 +327,6 @@ async getTutorApplications(status?: string, limit: number = 50) {
     state: t.location?.state || t.state || "",
     status: t.status || "pending",
     profileImage: t.profileImage || "",
-    documents: t.documents || {},
-    board10th: t.board10th || "",
-    board12th: t.board12th || "",
     qualification: t.qualification || "",
     college: t.college || "",
     yearsOfExperience: t.yearsOfExperience || 0,
@@ -485,28 +512,39 @@ async getAllParents() {
 
 // ----------// add this 
 
-  async forgotPassword(email: string) {
-     console.log("📧 Email received:", email);
-     console.log("✅ Forgot password hit");
+  async forgotPassword(email: string, requestOrigin?: string) {
+    const cleanEmail = (email || "").toLowerCase().trim();
+    if (!cleanEmail) {
+      throw new Error("Please enter a valid email address");
+    }
 
-    const user = await User.findOne({ email: email.toLowerCase().trim() });
-  console.log("👤 User:", user ? "FOUND" : "NULL");
+    const user = await User.findOne({ email: cleanEmail });
     if (!user) {
-      throw new Error("User not found");
+      throw new Error("No account found with this email address");
     }
 
     const token = jwt.sign(
       { id: user._id },
-      RESET_SECRET,
+      getResetSecret(),
       { expiresIn: RESET_EXPIRY }
     );
 
-    const resetLink = `${process.env.FRONTEND_URL}/reset-password?token=${token}`;
-   console.log("FRONTEND_URL =", process.env.FRONTEND_URL);
+    const allowedOrigins = (process.env.ALLOWED_ORIGINS || "http://localhost:3000,https://tutvex.com,https://www.tutvex.com")
+      .split(",")
+      .map((o) => o.trim().replace(/\/$/, ""));
 
-   await sendEmail({
-  to: email,
-  subject: "Reset your Tutvex password",
+    const cleanOrigin = requestOrigin?.trim().replace(/\/$/, "");
+    const baseFrontendUrl =
+      cleanOrigin && allowedOrigins.includes(cleanOrigin)
+        ? cleanOrigin
+        : (process.env.FRONTEND_URL || "http://localhost:3000").replace(/\/$/, "");
+
+    const resetLink = `${baseFrontendUrl}/reset-password?token=${token}`;
+
+    try {
+      await sendEmail({
+        to: cleanEmail,
+        subject: "Reset your Tutvex password",
   html: `
   <div style="margin:0;padding:0;background-color:#f4f6f8;font-family:Arial,Helvetica,sans-serif;">
     <table width="100%" cellpadding="0" cellspacing="0">
@@ -599,44 +637,36 @@ async getAllParents() {
 });
 
 
+    } catch (mailErr: any) {
+      console.error("❌ Failed to send reset email:", mailErr?.message || mailErr);
+      throw new Error("Failed to send reset email. Please try again in a moment.");
+    }
   }
-
-  // async resetPassword(token: string, newPassword: string) {
-  //   let decoded: any;
-  //   try {
-  //     decoded = jwt.verify(token, RESET_SECRET);
-  //   } catch {
-  //     throw new Error("Invalid or expired token");
-  //   }
-
-  //   const user = await User.findById(decoded.id);
-  //   if (!user) {
-  //     throw new Error("User not found");
-  //   }
-
-  //   const hashedPassword = await bcrypt.hash(newPassword, 10);
-  //   user.password = hashedPassword;
-  //   await user.save();
-  // }
 
   async resetPassword(token: string, newPassword: string) {
-  let decoded: any;
-  try {
-    decoded = jwt.verify(token, RESET_SECRET);
-  } catch {
-    throw new Error("Invalid or expired token");
-  }
+    if (!token) {
+      throw new Error("Reset token is missing");
+    }
+    if (!newPassword || newPassword.length < 6) {
+      throw new Error("Password must be at least 6 characters long");
+    }
 
-  const user = await User.findById(decoded.id);
-  if (!user) {
-    throw new Error("User not found");
-  }
+    let decoded: any;
+    try {
+      decoded = jwt.verify(token, getResetSecret());
+    } catch {
+      throw new Error("Invalid or expired reset link. Please request a new one.");
+    }
 
-  // ✅ bcryptjs-based helper
-  const hashedPassword = await hashPassword(newPassword);
-  user.password = hashedPassword;
-  await user.save();
-}
+    const user = await User.findById(decoded.id).select("_id");
+    if (!user) {
+      throw new Error("User not found");
+    }
+
+    // Update password directly so incomplete optional tutor profile fields don't block password reset
+    const hashedPassword = await hashPassword(newPassword);
+    await User.findByIdAndUpdate(user._id, { $set: { password: hashedPassword } });
+  }
 
 
 }

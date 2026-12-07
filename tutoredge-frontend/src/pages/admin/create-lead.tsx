@@ -1,13 +1,39 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/router";
 import AdminDashboardLayout from "@/components/admin-dashboard/AdminDashboardLayout";
 import apiClient from "@/lib/apiClient";
 import toast from "react-hot-toast";
 import { 
   User, BookOpen, MapPin, DollarSign, 
-  Clock, Save, ArrowLeft, Loader, Zap, Phone, Mail
+  Clock, Save, ArrowLeft, Loader, Zap, Phone, Mail, Globe, Home
 } from "lucide-react";
 import { getAllStates, getCitiesForState } from "@/data/indianLocations";
+
+const OTHER_COUNTRIES = [
+  "USA",
+  "United Kingdom",
+  "Canada",
+  "UAE",
+  "Singapore",
+  "Australia",
+  "Germany",
+  "New Zealand",
+  "Qatar",
+  "Saudi Arabia",
+  "Other",
+];
+
+const COUNTRY_DEFAULT_CURRENCY: Record<string, string> = {
+  USA: "USD",
+  "United Kingdom": "GBP",
+  Canada: "CAD",
+  UAE: "AED",
+  Singapore: "SGD",
+  Australia: "AUD",
+  Germany: "EUR",
+  "New Zealand": "NZD",
+  India: "INR",
+};
 
 export default function CreateLeadPage() {
   const router = useRouter();
@@ -15,7 +41,11 @@ export default function CreateLeadPage() {
   const [loadingPincode, setLoadingPincode] = useState(false);
   const [availableCities, setAvailableCities] = useState<string[]>([]);
   const [suggestedPincodes, setSuggestedPincodes] = useState<string[]>([]);
+  const [customCountry, setCustomCountry] = useState("");
   const [formData, setFormData] = useState({
+    leadRoleType: "home_tutor" as "home_tutor" | "doubt_expert",
+    country: "India",
+    currency: "INR",
     studentName: "",
     parentName: "",
     parentPhone: "",
@@ -38,6 +68,19 @@ export default function CreateLeadPage() {
     creditsRequired: "3",
     maxUnlocks: "10",
   });
+
+  useEffect(() => {
+    if (router.query.type === "doubt_expert") {
+      setFormData((prev) => ({
+        ...prev,
+        leadRoleType: "doubt_expert",
+        country: "USA",
+        currency: "USD",
+        teachingMode: "online",
+        budgetType: "per_hour",
+      }));
+    }
+  }, [router.query.type]);
 
   // Fetch pincodes when city is selected
   const fetchPincodesForCity = async (cityName: string) => {
@@ -109,8 +152,8 @@ export default function CreateLeadPage() {
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
     
-    // If state changes, update cities and reset city/area
-    if (name === "state") {
+    // If state changes, update cities and reset city/area (for India Home Tutor leads)
+    if (name === "state" && formData.leadRoleType === "home_tutor") {
       const cities = getCitiesForState(value);
       setAvailableCities(cities);
       setSuggestedPincodes([]);
@@ -121,7 +164,7 @@ export default function CreateLeadPage() {
         area: "",
         pincode: ""
       }));
-    } else if (name === "city") {
+    } else if (name === "city" && formData.leadRoleType === "home_tutor") {
       // Reset area and fetch pincodes when city changes
       setFormData(prev => ({
         ...prev,
@@ -130,12 +173,33 @@ export default function CreateLeadPage() {
         pincode: ""
       }));
       fetchPincodesForCity(value);
+    } else if (name === "country") {
+      setFormData(prev => ({
+        ...prev,
+        country: value,
+        currency: COUNTRY_DEFAULT_CURRENCY[value] || prev.currency,
+      }));
     } else {
       setFormData(prev => ({
         ...prev,
         [name]: value
       }));
     }
+  };
+
+  const handleRoleTypeSwitch = (roleType: "home_tutor" | "doubt_expert") => {
+    setFormData((prev) => ({
+      ...prev,
+      leadRoleType: roleType,
+      country: roleType === "doubt_expert" ? (prev.country === "India" ? "USA" : prev.country) : "India",
+      currency: roleType === "doubt_expert" ? (prev.currency === "INR" ? "USD" : prev.currency) : "INR",
+      teachingMode: roleType === "doubt_expert" ? "online" : prev.teachingMode,
+      budgetType: roleType === "doubt_expert" ? "per_hour" : "per_month",
+      state: "",
+      city: "",
+      area: "",
+      pincode: "",
+    }));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -152,8 +216,20 @@ export default function CreateLeadPage() {
       return;
     }
 
-    if (!formData.state || !formData.city) {
+    const resolvedCountry =
+      formData.leadRoleType === "doubt_expert"
+        ? formData.country === "Other"
+          ? customCountry.trim()
+          : formData.country
+        : "India";
+
+    if (formData.leadRoleType === "home_tutor" && (!formData.state || !formData.city)) {
       toast.error("Please select State and City");
+      return;
+    }
+
+    if (formData.leadRoleType === "doubt_expert" && !resolvedCountry) {
+      toast.error("Please specify the Country for Doubt Expert lead");
       return;
     }
 
@@ -166,17 +242,22 @@ export default function CreateLeadPage() {
 
       // Prepare payload for StudentLead
       const payload = {
+        leadRoleType: formData.leadRoleType,
+        currency: formData.currency,
         studentName: formData.studentName || undefined,
         parentName: formData.parentName,
         parentPhone: formData.parentPhone,
         parentEmail: formData.parentEmail || undefined,
         studentClass: formData.studentClass,
+        board: formData.board || undefined,
+        schoolName: formData.schoolName || undefined,
         subject: formData.subject,
         teachingMode: formData.teachingMode,
         location: {
-          city: formData.city,
+          country: resolvedCountry,
+          city: formData.city || undefined,
           area: formData.area || undefined,
-          state: formData.state,
+          state: formData.state || undefined,
           pincode: formData.pincode || undefined,
         },
         budget: parseInt(formData.budget),
@@ -184,6 +265,7 @@ export default function CreateLeadPage() {
         preferredTime: formData.preferredTime || undefined,
         additionalRequirements: formData.additionalRequirements || undefined,
         urgency: formData.urgency,
+        availability: formData.availability,
         creditsRequired: parseInt(formData.creditsRequired),
         maxUnlocks: parseInt(formData.maxUnlocks),
         expiryDate: expiryDate.toISOString(),
@@ -199,7 +281,10 @@ export default function CreateLeadPage() {
       toast.success("Student Lead created successfully! 🎉");
       
       // Reset form for next lead
-      setFormData({
+      setFormData((prev) => ({
+        leadRoleType: prev.leadRoleType,
+        country: prev.leadRoleType === "doubt_expert" ? prev.country : "India",
+        currency: prev.leadRoleType === "doubt_expert" ? prev.currency : "INR",
         studentName: "",
         parentName: "",
         parentPhone: "",
@@ -214,14 +299,15 @@ export default function CreateLeadPage() {
         state: "",
         pincode: "",
         budget: "",
-        budgetType: "per_month",
+        budgetType: prev.leadRoleType === "doubt_expert" ? "per_hour" : "per_month",
         preferredTime: "",
         additionalRequirements: "",
         urgency: "flexible",
         availability: "active",
         creditsRequired: "3",
         maxUnlocks: "10",
-      });
+      }));
+      setCustomCountry("");
       
       // Reset dropdowns
       setAvailableCities([]);
@@ -267,6 +353,50 @@ export default function CreateLeadPage() {
 
         {/* Form */}
         <form onSubmit={handleSubmit} className="space-y-6">
+          {/* Lead Role Target Selector */}
+          <div className="bg-white rounded-2xl p-6 border-2 border-indigo-200 shadow-lg">
+            <h2 className="text-lg font-bold text-gray-900 mb-3">
+              Lead Target Role
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => handleRoleTypeSwitch("home_tutor")}
+                className={`flex items-center gap-3 p-4 rounded-xl border-2 text-left transition-all ${
+                  formData.leadRoleType === "home_tutor"
+                    ? "border-indigo-600 bg-indigo-50 text-indigo-900 shadow-sm"
+                    : "border-gray-200 hover:border-gray-300 text-gray-700"
+                }`}
+              >
+                <div className="p-2.5 rounded-lg bg-indigo-600 text-white">
+                  <Home className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="font-bold text-sm">Home Tutor Lead (India)</p>
+                  <p className="text-xs text-gray-500">Shown in Home Tutor Marketplace</p>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleRoleTypeSwitch("doubt_expert")}
+                className={`flex items-center gap-3 p-4 rounded-xl border-2 text-left transition-all ${
+                  formData.leadRoleType === "doubt_expert"
+                    ? "border-cyan-600 bg-cyan-50 text-cyan-950 shadow-sm"
+                    : "border-gray-200 hover:border-gray-300 text-gray-700"
+                }`}
+              >
+                <div className="p-2.5 rounded-lg bg-gradient-to-br from-cyan-600 to-indigo-600 text-white">
+                  <Globe className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="font-bold text-sm">Doubt Expert Lead (Other Country)</p>
+                  <p className="text-xs text-gray-500">Shown only to Admin-Approved Doubt Experts</p>
+                </div>
+              </button>
+            </div>
+          </div>
+
           {/* Parent/Student Contact Information */}
           <div className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-2xl p-6 border-2 border-blue-200 shadow-lg">
             <div className="flex items-center gap-3 mb-6">
@@ -501,9 +631,80 @@ export default function CreateLeadPage() {
               </div>
               <div>
                 <h2 className="text-xl font-bold text-gray-900">Location Details</h2>
-                <p className="text-sm text-gray-600">Where the tutoring will take place</p>
+                <p className="text-sm text-gray-600">
+                  {formData.leadRoleType === "doubt_expert"
+                    ? "Select the international country & city for this Doubt Expert lead"
+                    : "Where the tutoring will take place"}
+                </p>
               </div>
             </div>
+
+            {formData.leadRoleType === "doubt_expert" ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    Country <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    name="country"
+                    value={formData.country}
+                    onChange={handleChange}
+                    required
+                    className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 transition-all bg-white"
+                  >
+                    {OTHER_COUNTRIES.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {formData.country === "Other" && (
+                  <div>
+                    <label className="block text-sm font-semibold text-gray-700 mb-2">
+                      Specify Country Name <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={customCountry}
+                      onChange={(e) => setCustomCountry(e.target.value)}
+                      placeholder="e.g., France, Japan, Ireland"
+                      required
+                      className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 transition-all bg-white"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    City (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    name="city"
+                    value={formData.city}
+                    onChange={handleChange}
+                    placeholder="e.g., New York, London, Toronto, Dubai"
+                    className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 transition-all bg-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    State / Province (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    name="state"
+                    value={formData.state}
+                    onChange={handleChange}
+                    placeholder="e.g., California, Ontario, NSW"
+                    className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 transition-all bg-white"
+                  />
+                </div>
+              </div>
+            ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-2">
@@ -605,8 +806,9 @@ export default function CreateLeadPage() {
                 </p>
               </div>
             </div>
+            )}
             
-            {formData.state && formData.city && (
+            {formData.leadRoleType === "home_tutor" && formData.state && formData.city && (
               <div className="mt-4 p-4 bg-green-50 rounded-xl border-2 border-green-200">
                 <p className="text-sm text-green-800 font-medium">
                   📍 Location: {formData.area && `${formData.area}, `}{formData.city}, {formData.state}
@@ -630,18 +832,35 @@ export default function CreateLeadPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-2">
-                  Budget (₹) <span className="text-red-500">*</span>
+                  Budget ({formData.currency}) <span className="text-red-500">*</span>
                 </label>
-                <input
-                  type="number"
-                  name="budget"
-                  value={formData.budget}
-                  onChange={handleChange}
-                  placeholder="e.g., 3500"
-                  required
-                  min="0"
-                  className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-all"
-                />
+                <div className="flex gap-2">
+                  <select
+                    name="currency"
+                    value={formData.currency}
+                    onChange={handleChange}
+                    className="w-28 px-3 py-3 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-green-500 bg-white font-semibold text-sm"
+                  >
+                    <option value="INR">INR ₹</option>
+                    <option value="USD">USD $</option>
+                    <option value="GBP">GBP £</option>
+                    <option value="CAD">CAD CA$</option>
+                    <option value="AED">AED</option>
+                    <option value="SGD">SGD S$</option>
+                    <option value="AUD">AUD A$</option>
+                    <option value="EUR">EUR €</option>
+                  </select>
+                  <input
+                    type="number"
+                    name="budget"
+                    value={formData.budget}
+                    onChange={handleChange}
+                    placeholder={formData.leadRoleType === "doubt_expert" ? "e.g., 35" : "e.g., 3500"}
+                    required
+                    min="0"
+                    className="flex-1 px-4 py-3 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-all"
+                  />
+                </div>
               </div>
 
               <div>

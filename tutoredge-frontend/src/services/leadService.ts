@@ -12,7 +12,10 @@ export interface StudentLead {
   schoolName?: string;
   subject: string;
   teachingMode: "online" | "home" | "hybrid";
+  leadRoleType?: "home_tutor" | "doubt_expert";
+  currency?: string;
   location: {
+    country?: string;
     city?: string;
     area?: string;
     state?: string;
@@ -205,6 +208,55 @@ const leadService = {
    */
   async adminGetLeadUnlocks(leadId: string) {
     const response = await apiClient.get(`/leads/admin/lead-unlocks/${leadId}`);
+    return response.data;
+  },
+
+  // Doubt Expert Role APIs (Tutor)
+  async getDoubtExpertLeads() {
+    const response = await apiClient.get("/doubt-expert/leads");
+    return response.data;
+  },
+
+  async expressDoubtExpertInterest(
+    leadId: string,
+    payload: { message?: string; availability?: string }
+  ) {
+    const response = await apiClient.post(`/doubt-expert/leads/${leadId}/interest`, payload);
+    return response.data;
+  },
+
+  async getMyDoubtExpertInterests() {
+    const response = await apiClient.get("/doubt-expert/my-interests");
+    return response.data;
+  },
+
+  // Doubt Expert Role APIs (Admin)
+  async adminToggleTutorDoubtExpert(tutorId: string, isDoubtExpert: boolean) {
+    const response = await apiClient.patch(`/admin/tutors/${tutorId}/doubt-expert`, {
+      isDoubtExpert,
+    });
+    return response.data;
+  },
+
+  async adminGetDoubtExpertTutors() {
+    const response = await apiClient.get("/admin/doubt-experts/tutors");
+    return response.data;
+  },
+
+  async adminGetDoubtExpertInterests(status?: string) {
+    const query = status && status !== "all" ? `?status=${status}` : "";
+    const response = await apiClient.get(`/admin/doubt-experts/interests${query}`);
+    return response.data;
+  },
+
+  async adminUpdateDoubtExpertInterest(
+    interestId: string,
+    payload: { status: "pending" | "shortlisted" | "approved" | "rejected"; adminNote?: string }
+  ) {
+    const response = await apiClient.patch(
+      `/admin/doubt-experts/interests/${interestId}`,
+      payload
+    );
     return response.data;
   },
 };

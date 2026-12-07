@@ -191,7 +191,9 @@ export default function AdminDashboardPage() {
           profileComplete: 0,
         };
 
-        const rejected = tutorData.filter((t: Tutor) => t.status === "rejected").length;
+        const rejected =
+          tutorStatsData?.rejected ??
+          tutorData.filter((t: Tutor) => t.status === "rejected").length;
 
         const demoStats = {
           total: demoRequestsData.length,

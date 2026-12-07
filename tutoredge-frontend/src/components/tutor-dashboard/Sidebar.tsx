@@ -16,6 +16,7 @@ import {
   Zap,
   FileCheck,
   Sparkles,
+  Globe,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -89,6 +90,7 @@ const navLinks = [
 type TutorMiniProfile = {
   fullName: string;
   profileImage?: string;
+  isDoubtExpert?: boolean;
 };
 
 // const BACKEND_URL =
@@ -275,9 +277,37 @@ export default function Sidebar() {
                 <p className="text-sm font-bold text-gray-800">
                   {tutor?.fullName || "Loading..."}
                 </p>
-                <p className="text-xs text-indigo-600 font-medium">View Profile →</p>
+                <div className="flex flex-wrap items-center gap-1 mt-1">
+                  <span className="px-2 py-0.5 text-[10px] font-bold bg-indigo-100 text-indigo-700 rounded-full">
+                    Home Tutor
+                  </span>
+                  {tutor?.isDoubtExpert && (
+                    <span className="px-2 py-0.5 text-[10px] font-bold bg-cyan-100 text-cyan-800 rounded-full">
+                      Doubt Expert
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-indigo-600 font-medium mt-1">View Profile →</p>
               </div>
             </Link>
+
+            {tutor?.isDoubtExpert && (
+              <Link
+                href="/tutor/dashboard?role=doubt_expert"
+                onClick={() => setOpen(false)}
+                className="mt-3 flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 bg-gradient-to-r from-cyan-600 to-indigo-600 text-white text-xs font-bold shadow-md hover:shadow-lg transition-all"
+              >
+                <Globe className="h-4 w-4 shrink-0" />
+                <span className={collapsed ? "hidden md:hidden" : "inline flex-1"}>
+                  Doubt Expert Leads
+                </span>
+                {!collapsed && (
+                  <span className="px-1.5 py-0.5 text-[9px] bg-white/20 rounded-full">
+                    Global
+                  </span>
+                )}
+              </Link>
+            )}
 
             {/* NAV */}
             <nav className="mt-4 flex-1 space-y-1">

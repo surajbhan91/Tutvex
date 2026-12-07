@@ -17,6 +17,7 @@ const AdminLeadsPage = () => {
   const [leads, setLeads] = useState<StudentLead[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("");
+  const [roleTypeFilter, setRoleTypeFilter] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedLead, setSelectedLead] = useState<string | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -124,13 +125,21 @@ const AdminLeadsPage = () => {
 
   const filteredLeads = leads.filter((lead) => {
     const matchesStatus = statusFilter === "" || lead.status === statusFilter;
+    const isDoubtExpertLead =
+      lead.leadRoleType === "doubt_expert" ||
+      (lead.location?.country && lead.location.country.toLowerCase() !== "india");
+    const matchesRole =
+      roleTypeFilter === "" ||
+      (roleTypeFilter === "doubt_expert" && isDoubtExpertLead) ||
+      (roleTypeFilter === "home_tutor" && !isDoubtExpertLead);
     const matchesSearch = 
       searchTerm === "" ||
       lead.subject.toLowerCase().includes(searchTerm.toLowerCase()) ||
       lead.studentClass.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      lead.location.city?.toLowerCase().includes(searchTerm.toLowerCase());
+      lead.location?.city?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      lead.location?.country?.toLowerCase().includes(searchTerm.toLowerCase());
     
-    return matchesStatus && matchesSearch;
+    return matchesStatus && matchesRole && matchesSearch;
   });
 
   const stats = {
@@ -219,6 +228,16 @@ const AdminLeadsPage = () => {
               <option value="expired">Expired</option>
             </select>
 
+            <select
+              value={roleTypeFilter}
+              onChange={(e) => setRoleTypeFilter(e.target.value)}
+              className="rounded-lg border-gray-300"
+            >
+              <option value="">All Lead Types</option>
+              <option value="home_tutor">Home Tutor (India)</option>
+              <option value="doubt_expert">Doubt Expert (Other Country)</option>
+            </select>
+
             <button className="p-2 rounded-lg border border-gray-300 hover:bg-gray-50 transition-colors">
               <Download className="h-5 w-5 text-gray-600" />
             </button>
@@ -263,20 +282,36 @@ const AdminLeadsPage = () => {
                       </td>
                       <td className="px-6 py-4">
                         <div className="text-sm text-gray-900">
-                          <div className="font-semibold">{lead.studentClass}</div>
+                          <div className="font-semibold flex items-center gap-1.5">
+                            <span>{lead.studentClass}</span>
+                            {(lead.leadRoleType === "doubt_expert" ||
+                              (lead.location?.country &&
+                                lead.location.country.toLowerCase() !== "india")) && (
+                              <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-cyan-100 text-cyan-800">
+                                Doubt Expert
+                              </span>
+                            )}
+                          </div>
                           <div className="text-gray-600">{lead.subject}</div>
                         </div>
                       </td>
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-1 text-sm text-gray-900">
                           <MapPin className="h-4 w-4 text-gray-400" />
-                          <span>{lead.location?.area || 'N/A'}, {lead.location?.city || 'N/A'}</span>
+                          <span>
+                            {[lead.location?.area, lead.location?.city, lead.location?.country]
+                              .filter(Boolean)
+                              .join(", ") || "N/A"}
+                          </span>
                         </div>
                       </td>
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-1 text-sm text-gray-900">
                           <DollarSign className="h-4 w-4 text-gray-400" />
-                          <span>₹{lead.budget ? lead.budget.toLocaleString() : '0'}</span>
+                          <span>
+                            {lead.currency && lead.currency !== "INR" ? `${lead.currency} ` : "₹"}
+                            {lead.budget ? lead.budget.toLocaleString() : "0"}
+                          </span>
                         </div>
                       </td>
                       <td className="px-6 py-4">
