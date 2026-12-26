@@ -2,12 +2,15 @@ import 'react-day-picker/src/style.css'; // Import base styles
 
 import { format } from 'date-fns';
 import { X } from 'lucide-react';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { DayPicker } from 'react-day-picker';
+import toast from 'react-hot-toast';
+
+import api from '@/lib/api';
 
 import Button from '../ui/Button';
 
-// --- Types and Mock Data ---
+// --- Types ---
 type Availability = {
   day: string;
   isAvailable: boolean;
@@ -15,21 +18,14 @@ type Availability = {
   endTime: string;
 };
 
-const initialAvailability: Availability[] = [
-  { day: 'Monday', isAvailable: true, startTime: '15:00', endTime: '21:00' },
-  { day: 'Tuesday', isAvailable: true, startTime: '15:00', endTime: '21:00' },
-  { day: 'Wednesday', isAvailable: true, startTime: '15:00', endTime: '21:00' },
-  { day: 'Thursday', isAvailable: true, startTime: '15:00', endTime: '21:00' },
-  { day: 'Friday', isAvailable: true, startTime: '15:00', endTime: '21:00' },
-  { day: 'Saturday', isAvailable: false, startTime: '09:00', endTime: '17:00' },
-  { day: 'Sunday', isAvailable: false, startTime: '09:00', endTime: '17:00' },
-];
+// The API stores calendar dates as "YYYY-MM-DD" (no time zone). Convert to and
+// from local-midnight Date objects so a date never shifts by a day.
+const toDateKey = (date: Date) => format(date, 'yyyy-MM-dd');
 
-const confirmedBookings = [
-  new Date(2025, 8, 28),
-  new Date(2025, 8, 30),
-  new Date(2025, 9, 5),
-];
+const fromDateKey = (key: string) => {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y || 1970, (m || 1) - 1, d || 1);
+};
 
 // --- Sub-Component for a single day's availability row ---
 // Corrected type definition here
@@ -89,10 +85,43 @@ const AvailabilityRow: React.FC<{
 
 // --- Main Page Component ---
 const SchedulePage = () => {
-  const [availability, setAvailability] =
-    useState<Availability[]>(initialAvailability);
+  const [availability, setAvailability] = useState<Availability[]>([]);
   const [selectedDay, setSelectedDay] = useState<Date | undefined>();
-  const [timeOff, setTimeOff] = useState<Date[]>([new Date(2025, 9, 10)]);
+  const [timeOff, setTimeOff] = useState<Date[]>([]);
+  const [bookings, setBookings] = useState<Date[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [dirty, setDirty] = useState(false);
+
+  const applySchedule = (data: any) => {
+    setAvailability(Array.isArray(data?.weekly) ? data.weekly : []);
+    setTimeOff((data?.timeOff || []).map(fromDateKey));
+    setBookings((data?.bookings || []).map(fromDateKey));
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+
+    api
+      .get('/tutor/schedule')
+      .then((res) => {
+        if (cancelled) return;
+        applySchedule(res.data?.data);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setLoadFailed(true);
+        toast.error(err.response?.data?.message || 'Failed to load schedule');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleAvailabilityUpdate = (
     day: string,
@@ -101,25 +130,48 @@ const SchedulePage = () => {
     setAvailability((prev) =>
       prev.map((d) => (d.day === day ? { ...d, ...data } : d)),
     );
+    setDirty(true);
   };
 
-  const handleSaveChanges = () => {
-    // console.log('Saving updated availability:', availability);
-    // alert('Availability saved! (Simulated)');
+  const handleSaveChanges = async () => {
+    const invalid = availability.find(
+      (d) => d.isAvailable && d.startTime >= d.endTime,
+    );
+    if (invalid) {
+      toast.error(`End time must be after start time for ${invalid.day}`);
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const res = await api.put('/tutor/schedule', {
+        weekly: availability,
+        timeOff: timeOff.map(toDateKey),
+      });
+      applySchedule(res.data?.data);
+      setDirty(false);
+      toast.success('Schedule saved');
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Failed to save schedule');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleAddTimeOff = () => {
     if (!selectedDay) return;
-    if (timeOff.some((d) => d.getTime() === selectedDay.getTime())) return;
+    const key = toDateKey(selectedDay);
+    if (timeOff.some((d) => toDateKey(d) === key)) return;
     setTimeOff(
-      [...timeOff, selectedDay].sort((a, b) => a.getTime() - b.getTime()),
+      [...timeOff, fromDateKey(key)].sort((a, b) => a.getTime() - b.getTime()),
     );
-    // console.log('Adding time off for:', selectedDay);
+    setDirty(true);
   };
 
   const handleRemoveTimeOff = (dateToRemove: Date) => {
-    setTimeOff(timeOff.filter((d) => d.getTime() !== dateToRemove.getTime()));
-    // console.log('Removing time off for:', dateToRemove);
+    const key = toDateKey(dateToRemove);
+    setTimeOff(timeOff.filter((d) => toDateKey(d) !== key));
+    setDirty(true);
   };
 
   return (
@@ -175,8 +227,26 @@ const SchedulePage = () => {
             <h2 className="text-xl font-bold text-gray-800">
               Recurring Availability
             </h2>
-            <Button onClick={handleSaveChanges}>Save</Button>
+            <Button
+              onClick={handleSaveChanges}
+              disabled={loading || loadFailed || saving || !dirty}
+            >
+              {saving ? 'Saving...' : 'Save'}
+            </Button>
           </div>
+          {dirty && (
+            <p className="text-sm text-amber-600">
+              You have unsaved changes. Click Save to apply them.
+            </p>
+          )}
+          {loading && (
+            <p className="text-sm text-gray-500">Loading your schedule...</p>
+          )}
+          {loadFailed && (
+            <p className="text-sm text-red-600">
+              Could not load your schedule. Please refresh the page.
+            </p>
+          )}
           {availability.map((dayData) => (
             <AvailabilityRow
               key={dayData.day}
@@ -194,12 +264,12 @@ const SchedulePage = () => {
             mode="single"
             selected={selectedDay}
             onSelect={setSelectedDay}
-            modifiers={{ booked: confirmedBookings, timeOff }}
+            modifiers={{ booked: bookings, timeOff }}
             modifiersClassNames={{
               booked: 'bg-blue-200 rounded-full',
               timeOff: 'bg-red-200 text-red-900 rounded-full',
             }}
-            defaultMonth={new Date(2025, 8)}
+            defaultMonth={new Date()}
           />
           <div className="mt-4 border-t px-2 pt-4">
             {selectedDay ? (
@@ -207,7 +277,11 @@ const SchedulePage = () => {
                 <p className="font-semibold text-gray-800">
                   Selected Day: {format(selectedDay, 'PPP')}
                 </p>
-                <Button onClick={handleAddTimeOff} className="mt-2">
+                <Button
+                  onClick={handleAddTimeOff}
+                  className="mt-2"
+                  disabled={loading || loadFailed}
+                >
                   Add Time Off
                 </Button>
               </div>

@@ -163,7 +163,7 @@ export default function IndiaCityAutoPage({
       >
         {formattedIntent} in <br />
         <span className="text-yellow-300">
-          {location}, {cityData.name}
+          {locationName}, {cityData.name}
         </span>
       </motion.h1>
 
@@ -173,7 +173,7 @@ export default function IndiaCityAutoPage({
         transition={{ delay: 0.15 }}
         className="mt-6 text-lg md:text-xl text-indigo-100 max-w-3xl"
       >
-        Find verified and experienced tutors in {location}, {cityData.name} for
+        Find verified and experienced tutors in {locationName}, {cityData.name} for
         CBSE, ICSE, state boards and competitive exams. Learn at home or online
         with flexible timings.
       </motion.p>

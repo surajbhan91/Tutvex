@@ -324,7 +324,7 @@ const HeroSection: React.FC<HeroSectionProps> = ({
       </Head>
 
       {/* ── Keyframes ── */}
-      <style>{`
+      <style dangerouslySetInnerHTML={{ __html: `
         .font-playfair { font-family: 'Playfair Display', Georgia, serif; }
 
         @keyframes float-hero {
@@ -382,7 +382,7 @@ const HeroSection: React.FC<HeroSectionProps> = ({
           .hero-badge-center { margin-left: 0; margin-right: 0; }
           .hero-subtext-center { margin-left: 0; margin-right: 0; }
         }
-      `}</style>
+      ` }} />
 
       {/* ════════════════════════════════════════
           HERO SECTION

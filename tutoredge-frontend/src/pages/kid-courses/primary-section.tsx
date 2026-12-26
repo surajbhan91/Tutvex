@@ -494,7 +494,7 @@ const PrimarySection = () => {
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Baloo+2:wght@400;600;700;800&display=swap" rel="stylesheet" />
-        <style>{`
+        <style dangerouslySetInnerHTML={{ __html: `
           @keyframes spin    { from{transform:rotate(0deg)}   to{transform:rotate(360deg)} }
           @keyframes fadeUp  { from{opacity:0;transform:translateY(20px)} to{opacity:1;transform:translateY(0)} }
           @keyframes floatY  { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-8px)} }
@@ -507,7 +507,7 @@ const PrimarySection = () => {
             .hero-btns  { flex-direction:column !important; }
             .hero-btns button { width:100% !important; justify-content:center !important; }
           }
-        `}</style>
+        ` }} />
       </Head>
 
       <div style={{ fontFamily:"'Nunito',sans-serif", background:'#FFFBFE', minHeight:'100vh' }}>

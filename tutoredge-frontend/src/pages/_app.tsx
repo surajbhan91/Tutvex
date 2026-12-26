@@ -101,9 +101,10 @@ useEffect(() => {
       {/* 🔥 STARTUP LOADER - Lazy loaded */}
       {loading && <StartupLoader isLoading={loading} />}
 
-      {/* 🔥 MAIN APP (hide while loading) */}
-      {!loading && (
-        <>
+      {/* MAIN APP - always rendered, so the server sends real HTML (title, meta,
+          content) to crawlers. The startup loader above is a fixed overlay, so
+          it still covers the page until the window has loaded. */}
+      <>
           {/* Google Analytics - Only load if analytics is enabled */}
           {GA_ID && analyticsEnabled && (
             <>
@@ -142,8 +143,7 @@ useEffect(() => {
           
           {/* Notification Permission Popup - Lazy loaded */}
           <NotificationPermissionPopup />
-        </>
-      )}
+      </>
     </>
   );
 }

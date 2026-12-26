@@ -359,7 +359,7 @@ const lv = LEVELS[levelIdx]!;
       <Head>
         <title>Memory Match 🃏</title>
         <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800;900&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
-        <style>{`
+        <style dangerouslySetInnerHTML={{ __html: `
           body{margin:0;background:#0d0720;}
           .font-display{font-family:'Baloo 2',cursive;}
           .font-body{font-family:'Nunito',sans-serif;}
@@ -369,7 +369,7 @@ const lv = LEVELS[levelIdx]!;
           .card-front,.card-back{position:absolute;inset:0;backface-visibility:hidden;display:flex;align-items:center;justify-content:center;border-radius:16px;}
           .card-front{transform:rotateY(180deg);}
           .flipped .card-inner{transform:rotateY(180deg);}
-        `}</style>
+        ` }} />
       </Head>
 
       <Burst active={burst} />

@@ -693,7 +693,7 @@ const startGame = useCallback(
       />
 
       {/* Global CSS */}
-      <style>{`
+      <style dangerouslySetInnerHTML={{ __html: `
         @keyframes gridMove { from{background-position:0 0} to{background-position:0 40px} }
         @keyframes coinFloat { 0%{opacity:1;transform:translateY(0) scale(1)} 100%{opacity:0;transform:translateY(-80px) scale(1.5)} }
         @keyframes shake { 0%,100%{transform:translateX(0)} 20%{transform:translateX(-10px)} 40%{transform:translateX(10px)} 60%{transform:translateX(-6px)} 80%{transform:translateX(6px)} }
@@ -707,7 +707,7 @@ const startGame = useCallback(
         .pup:hover { transform:scale(1.1); }
         .nbtn:hover { background:rgba(99,102,241,0.3) !important; }
         .lvlcard:hover { transform:scale(1.04) !important; border-color:rgba(168,85,247,0.7) !important; }
-      `}</style>
+      ` }} />
 
       {/* Particles */}
       <ParticlesLayer particles={particles} />

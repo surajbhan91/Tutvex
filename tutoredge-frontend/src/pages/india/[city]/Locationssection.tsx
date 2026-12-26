@@ -87,12 +87,20 @@ export default function LocationsSection({
 }: LocationsSectionProps) {
   const [filter, setFilter] = useState<FilterType>("all");
 
-  const enriched = city.locations.map((area: string, index: number) => ({
-    area,
-    slug: area.toLowerCase().replace(/\s+/g, "-"),
-    demand: FALLBACK_DEMAND[index % FALLBACK_DEMAND.length] ?? 20,
-    rating: AREA_RATINGS[area] ?? 4.3,
-  }));
+  // A city's locations are either plain names or { name, slug } objects.
+  const enriched = city.locations.map((loc: any, index: number) => {
+    const area: string = typeof loc === "string" ? loc : loc?.name ?? "";
+    const slug: string =
+      typeof loc === "string" || !loc?.slug
+        ? area.toLowerCase().replace(/\s+/g, "-")
+        : loc.slug;
+    return {
+      area,
+      slug,
+      demand: FALLBACK_DEMAND[index % FALLBACK_DEMAND.length] ?? 20,
+      rating: AREA_RATINGS[area] ?? 4.3,
+    };
+  });
 
   const filtered = (() => {
     if (filter === "hot") return enriched.filter((a: any) => a.demand >= 50);

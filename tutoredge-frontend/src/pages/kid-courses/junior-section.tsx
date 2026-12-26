@@ -180,7 +180,7 @@ const JuniorSection = () => {
 
       <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet" />
 
-      <style>{`
+      <style dangerouslySetInnerHTML={{ __html: `
         :root {
           --indigo:#6C63FF; --indigo-d:#5346e8;
           --teal:#00C9A7; --orange:#FF9F43; --red:#FF6B6B; --blue:#54A0FF;
@@ -432,7 +432,7 @@ const JuniorSection = () => {
           .ocgrid{ grid-template-columns:1fr !important; }
           .cta-wrap { padding:52px 22px !important; }
         }
-      `}</style>
+      ` }} />
 
       <div style={{ background:'var(--bg)', minHeight:'100vh', fontFamily:"'Plus Jakarta Sans',sans-serif", color:'var(--text)', overflowX:'hidden' }}>
         <NavBar />
@@ -580,7 +580,7 @@ const JuniorSection = () => {
             <div className="aigrid" style={{ display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:20 }}>
               {aiCourses.map((c,i)=>(
                 <div key={i} className="ai-c" style={{ '--ai-grad':c.gradient } as React.CSSProperties}>
-                  <style>{`.ai-c:nth-child(${i+1})::before { background: ${c.gradient}; }`}</style>
+                  <style dangerouslySetInnerHTML={{ __html: `.ai-c:nth-child(${i+1})::before { background: ${c.gradient}; }` }} />
                   <div style={{ display:'flex',alignItems:'flex-start',justifyContent:'space-between',gap:8 }}>
                     <div style={{ fontSize:36 }}>{c.emoji}</div>
                     <span className="ai-badge" style={{ background:c.gradient }}>{c.badge}</span>

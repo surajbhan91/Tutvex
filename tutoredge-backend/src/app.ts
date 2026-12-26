@@ -38,6 +38,7 @@ import webhookRoutes from "./routes/webhook.routes";
 import notificationRoutes from "./routes/notification.routes";
 import adminMonetizationRoutes from "./routes/adminMonetization.routes";
 import healthRoutes from "./routes/health.routes";
+import scheduleRoutes from "./routes/schedule.routes";
 import doubtExpertRoutes from "./routes/doubtExpert.routes";
 import { initializeFirebaseAdmin } from "./config/firebaseAdmin";
 
@@ -147,6 +148,7 @@ app.register(contactRoutes, { prefix: "/api/v1" });
   app.register(authRoutes, { prefix: "/api/v1" });
   app.register(parentRoutes, { prefix: "/api/v1" });
   app.register(tutorRoutes, { prefix: "/api/v1" });
+  app.register(scheduleRoutes, { prefix: "/api/v1" });
   app.register(studentRoutes, { prefix: "/api/v1" });
   // app.register(otpRoutes, { prefix: "/api" });
 // OTP routes

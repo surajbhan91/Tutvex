@@ -73,7 +73,7 @@ const HowItWorks = () => {
     fontFamily: "'Sora', 'Nunito', sans-serif",
   }}
 >
-      <style>{`
+      <style dangerouslySetInnerHTML={{ __html: `
      
         @keyframes pulse-orb {
           0%, 100% { opacity: 0.35; transform: scale(1); }
@@ -103,7 +103,7 @@ const HowItWorks = () => {
         .step-img-wrap {
           transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
         }
-      `}</style>
+      ` }} />
 
       {/* Background orbs */}
       <div style={{ position: "absolute", inset: 0, zIndex: 0, pointerEvents: "none" }}>
@@ -165,7 +165,7 @@ const HowItWorks = () => {
             display: "none",
             zIndex: 0,
           }} className="desktop-line" />
-          <style>{`@media(min-width:768px){ .desktop-line{ display:block !important; } }`}</style>
+          <style dangerouslySetInnerHTML={{ __html: `@media(min-width:768px){ .desktop-line{ display:block !important; } }` }} />
 
           <div
   className="steps-grid"

@@ -655,7 +655,7 @@ const levelId = currentLevel?.id ?? 1;
         backgroundImage:`radial-gradient(circle, rgba(168,85,247,0.08) 1px, transparent 1px)`,
         backgroundSize:"35px 35px", animation:"bgDrift 30s linear infinite" }} />
 
-      <style>{`
+      <style dangerouslySetInnerHTML={{ __html: `
         @keyframes bgDrift { from{background-position:0 0} to{background-position:35px 35px} }
         @keyframes coinFloat { 0%{opacity:1;transform:translateY(0) scale(1)} 100%{opacity:0;transform:translateY(-85px) scale(1.6)} }
         @keyframes glow { 0%,100%{box-shadow:0 0 8px #7c3aed,0 0 16px #7c3aed} 50%{box-shadow:0 0 28px #a855f7,0 0 55px #a855f7} }
@@ -671,7 +671,7 @@ const levelId = currentLevel?.id ?? 1;
         .pup-btn:hover { transform:scale(1.08); }
         .lvl-card:hover { transform:scale(1.04) !important; }
         .nb:hover { background:rgba(99,102,241,0.3) !important; }
-      `}</style>
+      ` }} />
 
       <ParticleLayer particles={particles} />
       {coinPops.map(cp => <CoinPop key={cp.id} data={cp} />)}

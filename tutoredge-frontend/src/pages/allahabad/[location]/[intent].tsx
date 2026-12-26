@@ -861,7 +861,10 @@ export const getStaticPaths: GetStaticPaths = async () => {
 
   return {
     paths,
-    fallback: false, // Changed from "blocking" to false - invalid URLs will get proper 404
+    // Only 50 core pages are pre-built above. Every other valid
+    // location/intent pair is rendered on first request; getStaticProps below
+    // validates both parts and returns a real 404 for anything invalid.
+    fallback: "blocking",
   };
 };
 

@@ -178,7 +178,7 @@ const [uploading, setUploading] = useState(false);
 <div className="flex items-center gap-4 mb-6">
   <div className="relative">
     <img
-      src={photo || "/default-avatar.png"}
+      src={photo || "/images/default-avatar.png"}
       alt="Profile"
       className="w-20 h-20 rounded-full object-cover border-2 border-blue-200"
     />

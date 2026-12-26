@@ -363,7 +363,7 @@ const TutorRegistration: NextPage = () => {
       <NavBar />
 
       <div className="min-h-screen bg-[#faf8ff] text-gray-900 font-['Outfit',sans-serif]">
-        <style>{`
+        <style dangerouslySetInnerHTML={{ __html: `
           @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap');
 
           .tutvex-hero-gradient {
@@ -417,7 +417,7 @@ const TutorRegistration: NextPage = () => {
             box-shadow: 0 12px 32px rgba(99,102,241,0.45);
           }
           .submit-btn:disabled { opacity: 0.7; cursor: not-allowed; }
-        `}</style>
+        ` }} />
 
         {/* ─── HERO HEADER ─── */}
         <div className="tutvex-hero-gradient border-b border-indigo-950/50 relative">
