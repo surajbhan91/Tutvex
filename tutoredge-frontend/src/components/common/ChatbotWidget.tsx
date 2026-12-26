@@ -14,6 +14,25 @@ type Message = {
   text: string;
 };
 
+/* Turns URLs inside a bot message into clickable links. */
+function renderText(text: string) {
+  return text.split(/(https?:\/\/[^\s)]+)/g).map((part, i) =>
+    /^https?:\/\//.test(part) ? (
+      <a
+        key={i}
+        href={part}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="underline break-all text-blue-600"
+      >
+        {part.includes("wa.me") ? "Open WhatsApp chat" : part.replace(/^https?:\/\/(www\.)?/, "").split("?")[0]}
+      </a>
+    ) : (
+      part
+    )
+  );
+}
+
 export default function ChatbotWidget({
   onClose,
 }: {
@@ -64,20 +83,8 @@ export default function ChatbotWidget({
       const delay = Math.floor(Math.random() * 500) + 500;
       await new Promise((resolve) => setTimeout(resolve, delay));
 
-      // Detect role from bot reply (UI purpose only)
-      const replyLower = res.reply.toLowerCase();
-      if (replyLower.includes("parent")) setRole("parent");
-      else if (replyLower.includes("student")) setRole("student");
-      else if (replyLower.includes("tutor")) setRole("tutor");
-
-      // Check if response contains tutor registration link
-      const hasTutorRegistration = res.reply.includes("tutor-registration") || 
-                                   res.reply.includes("/tutor-flow/tutor-registration");
-      
-      if (hasTutorRegistration) {
-        // Open registration in new tab
-        window.open("https://tutvex.com/tutor-flow/tutor-registration/?role=tutor&source=CHATBOT&campaign=BECOME_TUTOR", "_blank");
-      }
+      // Role comes from the server (used to pick the quick-reply buttons)
+      if (res.role) setRole(res.role);
 
       setMessages((prev) => [
         ...prev,
@@ -162,7 +169,7 @@ export default function ChatbotWidget({
                   : "bg-gray-100 text-gray-800 rounded-bl-sm"
               }`}
             >
-              {msg.text}
+              {msg.sender === "bot" ? renderText(msg.text) : msg.text}
             </div>
           </div>
         ))}

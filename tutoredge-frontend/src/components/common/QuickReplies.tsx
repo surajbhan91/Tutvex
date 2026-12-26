@@ -9,27 +9,27 @@ type QuickRepliesProps = {
 
 const BUTTONS: Record<Role, { label: string; value: string; icon: JSX.Element }[]> = {
   guest: [
+    { label: "🔍 Need a Tutor", value: "I need a home tutor", icon: <UserPlus size={14} /> },
+    { label: "👨‍🏫 Become Tutor", value: "How to become a tutor", icon: <UserPlus size={14} /> },
     { label: "💰 Fees", value: "fees", icon: <IndianRupee size={14} /> },
-    { label: "👨‍🏫 Become Tutor", value: "tutor kaise bane", icon: <UserPlus size={14} /> },
-    { label: "📞 Contact", value: "contact", icon: <Phone size={14} /> },
   ],
 
   parent: [
     { label: "🔍 Find Tutor", value: "find tutor", icon: <UserPlus size={14} /> },
     { label: "💰 Fees", value: "fees", icon: <IndianRupee size={14} /> },
-    { label: "🎁 Cashback", value: "cashback", icon: <IndianRupee size={14} /> },
+    { label: "🎓 Free Demo", value: "demo class", icon: <UserPlus size={14} /> },
   ],
 
   student: [
     { label: "🔍 Find Tutor", value: "find tutor", icon: <UserPlus size={14} /> },
     { label: "💰 Fees", value: "fees", icon: <IndianRupee size={14} /> },
-    { label: "🎁 Cashback", value: "cashback", icon: <IndianRupee size={14} /> },
+    { label: "🎓 Free Demo", value: "demo class", icon: <UserPlus size={14} /> },
   ],
 
   tutor: [
-    { label: "📝 Selection", value: "selection process", icon: <UserPlus size={14} /> },
-    { label: "💵 Earnings", value: "tutor earning", icon: <IndianRupee size={14} /> },
-    { label: "📄 Documents", value: "documents verification", icon: <UserPlus size={14} /> },
+    { label: "📚 Get Students", value: "How to get students", icon: <UserPlus size={14} /> },
+    { label: "⏳ Approval Status", value: "approval status", icon: <UserPlus size={14} /> },
+    { label: "💵 Charges", value: "registration charges", icon: <IndianRupee size={14} /> },
   ],
 
   admin: [],
