@@ -1,0 +1,299 @@
+import { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { Types } from "mongoose";
+import { authMiddleware, roleMiddleware } from "../middlewares/auth";
+import ParentRequest from "../models/ParentRequest";
+import Student from "../models/Student";
+import User from "../models/User";
+import {
+  MoodleError,
+  enrolStudent,
+  ensureMoodleUser,
+  ensureTutorCourse,
+  isMoodleConfigured,
+  moodleCall,
+  moodleLoginUrl,
+  moodleUserToken,
+} from "../services/moodle.service";
+
+// Examinations (Moodle behind this backend).
+//
+// Tutvex stays the only place people sign in. This file decides who a caller is in Moodle:
+//   tutor  : their own Moodle account
+//   parent : one Moodle account per child (there is no student login in Tutvex; the parent
+//            account acts for the child, exactly as for live classes), chosen by studentId and
+//            only if that child belongs to the caller
+// Moodle tokens are never sent to a client.
+
+type Caller = { id: string; role: "tutor" | "parent" | "admin" };
+
+function caller(req: FastifyRequest): Caller {
+  return (req as any).user as Caller;
+}
+
+function fail(reply: FastifyReply, status: number, message: string) {
+  return reply.status(status).send({ success: false, message });
+}
+
+function moodleFailure(reply: FastifyReply, req: FastifyRequest, error: unknown) {
+  if (error instanceof MoodleError) {
+    req.log.warn({ code: error.code }, "moodle request failed");
+    const status = error.code === "not_configured" ? 503 : 502;
+    const message = error.code === "not_configured" || error.code === "unreachable" || error.code === "bad_answer"
+      ? error.message
+      : "The examination system could not complete this. Please try again.";
+    return fail(reply, status, message);
+  }
+  req.log.error(error);
+  return fail(reply, 500, "Something went wrong. Please try again.");
+}
+
+/** Works out which Moodle person the caller is acting as, after checking they may. */
+async function resolvePerson(who: Caller, studentId: unknown): Promise<{ kind: "tutor" | "student"; tutvexId: string; fullName: string } | { error: string; status: number }> {
+  if (who.role === "tutor") {
+    if (!Types.ObjectId.isValid(who.id)) return { error: "Account not found.", status: 404 };
+    const tutor = await User.findOne({ _id: who.id, role: "tutor" }).select("fullName").lean();
+    if (!tutor) return { error: "Account not found.", status: 404 };
+    return { kind: "tutor", tutvexId: String(who.id), fullName: (tutor as any).fullName || "Tutor" };
+  }
+  if (who.role === "parent") {
+    if (typeof studentId !== "string" || !Types.ObjectId.isValid(studentId)) return { error: "Choose a student.", status: 400 };
+    const student = await Student.findOne({ _id: studentId, parent_id: who.id }).select("full_name").lean();
+    if (!student) return { error: "Student not found.", status: 404 };
+    return { kind: "student", tutvexId: String(studentId), fullName: (student as any).full_name || "Student" };
+  }
+  return { error: "Not available for this account.", status: 403 };
+}
+
+
+function iso(seconds: unknown): string | null {
+  const n = Number(seconds);
+  return n > 0 ? new Date(n * 1000).toISOString() : null;
+}
+
+function plain(html: unknown, max: number): string {
+  return typeof html === "string"
+    ? html.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/\s+/g, " ").trim().slice(0, max)
+    : "";
+}
+
+/** A tutor's Moodle account and course, made on first use. */
+async function tutorSpace(tutorId: string): Promise<{ moodleId: number; courseId: number; name: string } | null> {
+  if (!Types.ObjectId.isValid(tutorId)) return null;
+  const tutor = await User.findOne({ _id: tutorId, role: "tutor" }).select("fullName").lean();
+  if (!tutor) return null;
+  const name = (tutor as any).fullName || "Tutor";
+  const moodleId = await ensureMoodleUser({ kind: "tutor", tutvexId: String(tutorId), fullName: name });
+  const courseId = await ensureTutorCourse(String(tutorId), name, moodleId);
+  return { moodleId, courseId, name };
+}
+
+/** One test as the apps show it. Marks are scaled to the test's maximum, the way Moodle reports them. */
+function shapeTest(quiz: any, attempts: any[], tutorName: string) {
+  const now = Date.now() / 1000;
+  const maxGrade = Number(quiz.grade) || 0;
+  const rawMax = Number(quiz.sumgrades) || 0;
+  const scaled = (raw: unknown) => (raw === null || raw === undefined || !rawMax ? null : Math.round((Number(raw) / rawMax) * maxGrade * 100) / 100);
+  const list = attempts
+    .map((a) => ({
+      id: Number(a.id),
+      number: Number(a.attempt),
+      state: String(a.state || ""),
+      startedAt: iso(a.timestart),
+      finishedAt: iso(a.timefinish),
+      // null while the tutor has not released marks
+      marks: a.state === "finished" ? scaled(a.sumgrades) : null,
+    }))
+    .sort((a, b) => b.number - a.number);
+  const finished = list.filter((a) => a.state === "finished");
+  const inProgress = list.find((a) => a.state === "inprogress" || a.state === "overdue") || null;
+  const allowed = Number(quiz.attempts) || 0; // 0 = unlimited
+  const opens = Number(quiz.timeopen) || 0;
+  const closes = Number(quiz.timeclose) || 0;
+  let status: "upcoming" | "in_progress" | "available" | "completed" | "closed";
+  if (inProgress) status = "in_progress";
+  else if (opens && now < opens) status = "upcoming";
+  else if (closes && now > closes) status = finished.length ? "completed" : "closed";
+  else if (allowed && list.length >= allowed) status = "completed";
+  else status = "available";
+  const marks = finished.map((a) => a.marks).filter((m): m is number => m !== null);
+  return {
+    id: Number(quiz.id),
+    moduleId: Number(quiz.coursemodule),
+    name: String(quiz.name || "Test"),
+    description: plain(quiz.intro, 400),
+    tutorName,
+    opensAt: iso(opens),
+    closesAt: iso(closes),
+    timeLimitMinutes: quiz.timelimit ? Math.round(Number(quiz.timelimit) / 60) : null,
+    attemptsAllowed: allowed || null,
+    attemptsUsed: list.length,
+    canRetake: status === "available" && finished.length > 0,
+    maxMarks: maxGrade,
+    bestMarks: marks.length ? Math.max(...marks) : null,
+    resultsHidden: finished.length > 0 && marks.length === 0,
+    hasQuestions: quiz.hasquestions === undefined ? true : !!quiz.hasquestions,
+    status,
+    openPath: `/mod/quiz/view.php?id=${Number(quiz.coursemodule)}`,
+    attempts: list.map((a) => ({ ...a, reviewPath: a.state === "finished" ? `/mod/quiz/review.php?attempt=${a.id}` : null })),
+  };
+}
+
+/** The tests in the given courses as one student sees them, with that student's attempts. */
+export async function loadStudentTests(studentMoodleId: number, courses: Map<number, string>) {
+  const token = await moodleUserToken(studentMoodleId);
+  const found = await moodleCall<{ quizzes: any[] }>("mod_quiz_get_quizzes_by_courses", { courseids: [...courses.keys()] }, token);
+  const quizzes = (found?.quizzes || []).filter((q) => courses.has(Number(q.course)));
+  const tests = await Promise.all(
+    quizzes.map(async (quiz) => {
+      const result = await moodleCall<{ attempts: any[] }>("mod_quiz_get_user_quiz_attempts", { quizid: quiz.id, status: "all" }, token);
+      return shapeTest(quiz, result?.attempts || [], courses.get(Number(quiz.course)) || "");
+    }),
+  );
+  return tests.filter((t) => t.hasQuestions);
+}
+
+function sameName(a: unknown, b: unknown) {
+  const clean = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().toLowerCase() : "");
+  return clean(a) !== "" && clean(a) === clean(b);
+}
+
+export default async function examRoutes(app: FastifyInstance) {
+  const anyRole = { preHandler: [authMiddleware, roleMiddleware(["tutor", "parent", "admin"])] };
+  const people = { preHandler: [authMiddleware, roleMiddleware(["tutor", "parent"])] };
+
+  // Whether examinations are switched on for this server. No secrets.
+  app.get("/exams/config", anyRole, async (_req, reply) => {
+    return reply.send({ success: true, data: { enabled: isMoodleConfigured() } });
+  });
+
+  // Makes sure the caller (a tutor, or a parent's child) has an examination account, and proves
+  // the link works by asking Moodle who that account is. Body: { studentId? }.
+  app.post("/exams/link", people, async (req, reply) => {
+    if (!isMoodleConfigured()) return fail(reply, 503, "The examination system is not set up on this server.");
+    const who = caller(req);
+    const person = await resolvePerson(who, (req.body as any)?.studentId);
+    if ("error" in person) return fail(reply, person.status, person.error);
+    try {
+      const moodleId = await ensureMoodleUser(person);
+      const token = await moodleUserToken(moodleId);
+      const info = await moodleCall<any>("core_webservice_get_site_info", {}, token);
+      if (Number(info?.userid) !== moodleId) return fail(reply, 502, "The examination account could not be confirmed.");
+      return reply.send({ success: true, data: { linked: true, kind: person.kind, name: info.fullname || person.fullName } });
+    } catch (error) {
+      return moodleFailure(reply, req, error);
+    }
+  });
+
+  // A single-use link that opens the examination site already signed in (valid for one minute).
+  // Body: { studentId?, path? } where path is a page on the examination site, e.g. "/my/".
+  app.post("/exams/sso", people, async (req, reply) => {
+    if (!isMoodleConfigured()) return fail(reply, 503, "The examination system is not set up on this server.");
+    const who = caller(req);
+    const body = (req.body as any) || {};
+    const person = await resolvePerson(who, body.studentId);
+    if ("error" in person) return fail(reply, person.status, person.error);
+    // Only a path on the examination site itself: never a full address.
+    const path = typeof body.path === "string" && /^\/[A-Za-z0-9\-._~\/?&=%]*$/.test(body.path) && !body.path.startsWith("//") ? body.path.slice(0, 200) : "";
+    try {
+      const moodleId = await ensureMoodleUser(person);
+      const link = await moodleLoginUrl(moodleId, path);
+      return reply.send({ success: true, data: { url: link.url, expiresAt: new Date(link.expires * 1000).toISOString() } });
+    } catch (error) {
+      return moodleFailure(reply, req, error);
+    }
+  });
+
+  // Parent (for one child): every test from the tutors assigned to that child, with attempts and marks.
+  // Query: studentId.
+  app.get("/exams/tests", { preHandler: [authMiddleware, roleMiddleware(["parent"])] }, async (req, reply) => {
+    if (!isMoodleConfigured()) return fail(reply, 503, "The examination system is not set up on this server.");
+    const who = caller(req);
+    const person = await resolvePerson(who, (req.query as any)?.studentId);
+    if ("error" in person) return fail(reply, person.status, person.error);
+    try {
+      const studentMoodleId = await ensureMoodleUser(person);
+      // The tutors an admin has assigned to this child decide which tests the child gets.
+      // Older requests carry only the child's name, so those are matched by name within this parent's own requests.
+      const links = await ParentRequest.find({ parent: who.id, status: "assigned", tutor: { $ne: null } }).select("tutor student studentName").lean();
+      const tutorIds = [
+        ...new Set(
+          links
+            .filter((l: any) => (l.student ? String(l.student) === person.tutvexId : sameName(l.studentName, person.fullName)))
+            .map((l: any) => String(l.tutor)),
+        ),
+      ];
+      const courses = new Map<number, string>();
+      for (const tutorId of tutorIds) {
+        const space = await tutorSpace(tutorId);
+        if (!space) continue;
+        await enrolStudent(studentMoodleId, space.courseId);
+        courses.set(space.courseId, space.name);
+      }
+      // Moodle's own enrolments are what count: they also cover batches and exams an admin has put the child in.
+      // Asked as the student: Moodle shows a person their own enrolments.
+      const ownToken = await moodleUserToken(studentMoodleId);
+      const enrolled = await moodleCall<any[]>("core_enrol_get_users_courses", { userid: studentMoodleId }, ownToken);
+      for (const course of Array.isArray(enrolled) ? enrolled : []) {
+        const id = Number(course.id);
+        if (!id || courses.has(id) || !String(course.shortname || "").startsWith("tutvex-")) continue;
+        courses.set(id, String(course.fullname || "").replace(/: tests and exams$/, ""));
+      }
+      if (courses.size === 0) return reply.send({ success: true, data: { tests: [], tutors: 0 } });
+
+      const tests = await loadStudentTests(studentMoodleId, courses);
+      return reply.send({ success: true, data: { tests, tutors: courses.size } });
+    } catch (error) {
+      return moodleFailure(reply, req, error);
+    }
+  });
+
+  // Tutor: their test area. Makes it on first use, puts every assigned student in it, and lists the tests.
+  app.get("/exams/tutor", { preHandler: [authMiddleware, roleMiddleware(["tutor"])] }, async (req, reply) => {
+    if (!isMoodleConfigured()) return fail(reply, 503, "The examination system is not set up on this server.");
+    const who = caller(req);
+    try {
+      const space = await tutorSpace(who.id);
+      if (!space) return fail(reply, 404, "Account not found.");
+      const links = await ParentRequest.find({ tutor: who.id, status: "assigned" }).select("student studentName parent").lean();
+      const studentIds = new Set<string>();
+      for (const link of links as any[]) {
+        if (link.student) {
+          studentIds.add(String(link.student));
+        } else if (link.studentName && Types.ObjectId.isValid(String(link.parent))) {
+          // Older requests carry only the child's name: find that child among the same parent's students.
+          const siblings = await Student.find({ parent_id: link.parent }).select("full_name").lean();
+          const match = (siblings as any[]).find((s) => sameName(s.full_name, link.studentName));
+          if (match) studentIds.add(String(match._id));
+        }
+      }
+      const students = await Student.find({ _id: { $in: [...studentIds] } }).select("full_name class").lean();
+      for (const student of students as any[]) {
+        const moodleId = await ensureMoodleUser({ kind: "student", tutvexId: String(student._id), fullName: student.full_name || "Student" });
+        await enrolStudent(moodleId, space.courseId);
+      }
+      const found = await moodleCall<{ quizzes: any[] }>("mod_quiz_get_quizzes_by_courses", { courseids: [space.courseId] });
+      const tests = (found?.quizzes || []).map((q) => ({
+        id: Number(q.id),
+        moduleId: Number(q.coursemodule),
+        name: String(q.name || "Test"),
+        opensAt: iso(q.timeopen),
+        closesAt: iso(q.timeclose),
+        timeLimitMinutes: q.timelimit ? Math.round(Number(q.timelimit) / 60) : null,
+        maxMarks: Number(q.grade) || 0,
+        openPath: `/mod/quiz/view.php?id=${Number(q.coursemodule)}`,
+        resultsPath: `/mod/quiz/report.php?id=${Number(q.coursemodule)}&mode=overview`,
+      }));
+      return reply.send({
+        success: true,
+        data: {
+          students: (students as any[]).map((s) => ({ id: String(s._id), name: s.full_name || "Student", classGrade: s.class || "" })),
+          tests,
+          managePath: `/course/view.php?id=${space.courseId}`,
+          questionBankPath: `/question/edit.php?courseid=${space.courseId}`,
+        },
+      });
+    } catch (error) {
+      return moodleFailure(reply, req, error);
+    }
+  });
+}

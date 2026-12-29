@@ -101,7 +101,8 @@ function serialize(c: any, role: Caller["role"]) {
     studentJoinedAt: c.studentJoinedAt,
     studentLeftAt: c.studentLeftAt,
     attendance: c.attendance,
-    tutorNotes: role === "parent" ? "" : c.tutorNotes || "",
+    // Written by the tutor for the student when the class ends; the parent reads them with the class.
+    tutorNotes: c.tutorNotes || "",
     cancelReason: c.cancelReason || "",
     files: (c.files || []).map((f: any) => ({ name: f.name, url: f.url, mime: f.mime, size: f.size, uploadedBy: f.uploadedBy, uploadedAt: f.uploadedAt })),
     canStart: role === "tutor" && status === "scheduled" && startsInMs <= JOIN_EARLY_MINUTES * 60_000,
