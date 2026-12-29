@@ -601,7 +601,7 @@ export default function MathQuize() {
           href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800;900&family=Nunito:wght@400;600;700;800&display=swap"
           rel="stylesheet"
         />
-        <style>{`
+        <style dangerouslySetInnerHTML={{ __html: `
           *, *::before, *::after { box-sizing: border-box; }
           body { margin: 0; background: #0a0520; font-family: 'Nunito', sans-serif; }
           .font-display { font-family: 'Baloo 2', cursive; }
@@ -662,7 +662,7 @@ export default function MathQuize() {
           .option-btn.faded   { opacity: 0.2; cursor: not-allowed; }
           .option-btn.disabled { cursor: default; }
           .option-btn.double-active { box-shadow: 0 0 0 2px #A855F7, 0 0 16px rgba(168,85,247,0.4); }
-        `}</style>
+        ` }} />
       </Head>
 
       {/* FX layers */}

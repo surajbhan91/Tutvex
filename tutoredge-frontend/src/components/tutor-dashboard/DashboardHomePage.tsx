@@ -418,7 +418,7 @@ const DashboardHomePage = () => {
               </Link>
 
               {/* New Leads */}
-              <Link href="/tutor/leads/marketplace">
+              <Link href="/tutor/leads">
                 <MonetizationCard
                   title="New Leads"
                   value={leadStats.newLeads}
@@ -474,7 +474,7 @@ const DashboardHomePage = () => {
                     Buy Credits
                   </button>
                 </Link>
-                <Link href="/tutor/leads/marketplace">
+                <Link href="/tutor/leads">
                   <button className="w-full rounded-xl border-2 border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-700 hover:bg-green-100 transition">
                     Browse Leads
                   </button>

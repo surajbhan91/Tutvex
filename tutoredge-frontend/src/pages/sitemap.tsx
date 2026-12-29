@@ -199,7 +199,7 @@ const offlineDetailedLinks = [
     links: [
       { label: "Home Tutor", href: "/india/banaras" },
       { label: "Maths Tutor", href: "/india/banaras/mahmoorganj/math-tutor" },
-      { label: "JEE Tutor", href: "/india/banaras/mahmoorganj/jee-tuto" },
+      { label: "JEE Tutor", href: "/india/banaras/mahmoorganj/jee-tutor" },
       { label: "NEET Tutor", href: "/india/banaras/mahmoorganj/neet-tutor" },
       { label: "CBSE Tutor", href: "/india/banaras/sigra/cbse-tutor" },
       { label: "Science Tutor", href: "/india/banaras/lanka/science-tutor" },

@@ -8,6 +8,7 @@ export interface ChatbotAskPayload {
 export interface ChatbotAskResponse {
   success: boolean;
   reply: string;
+  role?: "guest" | "parent" | "student" | "tutor" | "admin";
 }
 
 /**

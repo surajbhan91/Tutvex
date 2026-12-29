@@ -48,7 +48,7 @@ const offlineCenters = [
     links: [
       { label: "Home Tutor", href: "/india/banaras" },
       { label: "Maths Tutor", href: "/india/banaras/mahmoorganj/math-tutor" },
-      { label: "JEE Tutor", href: "/india/banaras/mahmoorganj/jee-tuto" },
+      { label: "JEE Tutor", href: "/india/banaras/mahmoorganj/jee-tutor" },
       { label: "NEET Tutor", href: "/india/banaras/mahmoorganj/neet-tutor" },
     ],
   },

@@ -211,7 +211,7 @@ const HeroBackground = () => (
       }}
     />
 
-    <style>{`
+    <style dangerouslySetInnerHTML={{ __html: `
       @keyframes float1 {
         0%, 100% { transform: translate(0, 0) scale(1); }
         50% { transform: translate(40px, 30px) scale(1.05); }
@@ -228,7 +228,7 @@ const HeroBackground = () => (
         0% { background-position: 200% 200%; }
         100% { background-position: -200% -200%; }
       }
-    `}</style>
+    ` }} />
   </div>
 );
 
@@ -544,12 +544,12 @@ export default function IndiaCityHub({ cityKey }: Props) {
         style={{ animation: "scrollDot 1.5s ease-in-out infinite" }}
       />
     </div>
-    <style>{`
+    <style dangerouslySetInnerHTML={{ __html: `
       @keyframes scrollDot {
         0%   { transform: translateY(0);  opacity: 1; }
         100% { transform: translateY(8px); opacity: 0; }
       }
-    `}</style>
+    ` }} />
   </div>
 </section>
 

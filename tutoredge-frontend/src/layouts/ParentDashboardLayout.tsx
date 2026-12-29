@@ -135,7 +135,7 @@ export default function ParentDashboardLayout({
 
           {/* FOOTER */}
           <div className="px-4 py-3 text-xs text-blue-100">
-            © {new Date().getFullYear()} Smart LMS
+            © {new Date().getFullYear()} Tutvex
           </div>
         </aside>
 

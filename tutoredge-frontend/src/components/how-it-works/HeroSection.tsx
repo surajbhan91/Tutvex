@@ -189,7 +189,7 @@ export default function HeroSection() {
       </div>
 
       {/* ── Keyframes ── */}
-      <style>{`
+      <style dangerouslySetInnerHTML={{ __html: `
         @keyframes heroSpin {
           from { transform: rotate(0deg); }
           to   { transform: rotate(360deg); }
@@ -198,7 +198,7 @@ export default function HeroSection() {
           0%, 100% { transform: translateY(0px); }
           50%       { transform: translateY(-8px); }
         }
-      `}</style>
+      ` }} />
     </section>
   );
 }

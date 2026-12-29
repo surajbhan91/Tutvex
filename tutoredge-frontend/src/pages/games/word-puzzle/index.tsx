@@ -426,7 +426,7 @@ const PARTICLE_ICONS = ["✨","⭐","💥","🌟","✦","◆","▲","●"] as co
         <Head>
           <title>Type Rush ⌨️</title>
           <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@700;800;900&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
-          <style>{`
+          <style dangerouslySetInnerHTML={{ __html: `
             body { margin:0; background:#050510; }
             .font-display { font-family:'Syne',sans-serif; }
             .font-mono { font-family:'Space Mono',monospace; }
@@ -438,7 +438,7 @@ const PARTICLE_ICONS = ["✨","⭐","💥","🌟","✦","◆","▲","●"] as co
             .glow-text { text-shadow: 0 0 20px currentColor, 0 0 40px currentColor; }
             @keyframes grid-move { 0%{background-position:0 0} 100%{background-position:60px 60px} }
             .grid-bg { animation: grid-move 4s linear infinite; }
-          `}</style>
+          ` }} />
         </Head>
         <div className="min-h-screen flex flex-col items-center justify-center px-4 py-8 relative overflow-hidden"
           style={{ background: "linear-gradient(160deg,#050510,#0a0520,#05101a)" }}>
@@ -520,7 +520,7 @@ const PARTICLE_ICONS = ["✨","⭐","💥","🌟","✦","◆","▲","●"] as co
         <Head>
           <title>Type Rush ⌨️</title>
           <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@700&family=Syne:wght@900&display=swap" rel="stylesheet" />
-          <style>{`body{margin:0;background:#050510;} .font-display{font-family:'Syne',sans-serif;}`}</style>
+          <style dangerouslySetInnerHTML={{ __html: `body{margin:0;background:#050510;} .font-display{font-family:'Syne',sans-serif;}` }} />
         </Head>
         <div className="min-h-screen flex flex-col items-center justify-center" style={{ background:"#050510" }}>
           <AnimatePresence mode="wait">
@@ -548,7 +548,7 @@ const PARTICLE_ICONS = ["✨","⭐","💥","🌟","✦","◆","▲","●"] as co
         <Head>
           <title>Type Rush ⌨️</title>
           <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@700;800;900&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
-          <style>{`body{margin:0;background:#050510;} .font-display{font-family:'Syne',sans-serif;} .font-mono{font-family:'Space Mono',monospace;} .font-body{font-family:'Nunito',sans-serif;}`}</style>
+          <style dangerouslySetInnerHTML={{ __html: `body{margin:0;background:#050510;} .font-display{font-family:'Syne',sans-serif;} .font-mono{font-family:'Space Mono',monospace;} .font-body{font-family:'Nunito',sans-serif;}` }} />
         </Head>
         <div className="min-h-screen flex items-center justify-center px-4" style={{ background:"linear-gradient(160deg,#050510,#0a0520)" }}>
           <motion.div initial={{ scale:0.85, opacity:0, y:20 }} animate={{ scale:1, opacity:1, y:0 }}
@@ -621,7 +621,7 @@ const PARTICLE_ICONS = ["✨","⭐","💥","🌟","✦","◆","▲","●"] as co
       <Head>
         <title>Type Rush ⌨️</title>
         <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@700;800;900&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
-        <style>{`
+        <style dangerouslySetInnerHTML={{ __html: `
           body { margin:0; background:#050510; }
           .font-display { font-family:'Syne',sans-serif; }
           .font-mono { font-family:'Space Mono',monospace; }
@@ -638,7 +638,7 @@ const PARTICLE_ICONS = ["✨","⭐","💥","🌟","✦","◆","▲","●"] as co
           input { caret-color: transparent; }
           input::selection { background:rgba(0,255,170,0.2); }
           :focus { outline:none; }
-        `}</style>
+        ` }} />
       </Head>
 
       <div className="min-h-screen flex flex-col items-center justify-center px-4 relative overflow-hidden"

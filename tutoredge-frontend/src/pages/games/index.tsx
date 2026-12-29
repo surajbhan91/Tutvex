@@ -122,7 +122,7 @@ export default function GamesLobby() {
           href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800;900&family=Nunito:wght@400;600;700;800&display=swap"
           rel="stylesheet"
         />
-        <style>{`
+        <style dangerouslySetInnerHTML={{ __html: `
           body { margin: 0; background: #0a0520; }
           .font-display { font-family: 'Baloo 2', cursive; }
           .font-body { font-family: 'Nunito', sans-serif; }
@@ -136,7 +136,7 @@ export default function GamesLobby() {
           }
           .float-el { animation: float var(--dur,4s) ease-in-out infinite; }
           .orb { animation: orb-pulse var(--dur,7s) ease-in-out infinite; }
-        `}</style>
+        ` }} />
       </Head>
 
       <div

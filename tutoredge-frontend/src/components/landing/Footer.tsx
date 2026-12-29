@@ -37,7 +37,7 @@ const indiaCities = [
       { label: "Home Tutor", href: "/india/banaras" },
       // { label: "1-to-1-tuition", href: "india/banaras/benia-bagh/1-to-1-tuition" },
       { label: "Maths Tutor", href: "/india/banaras/mahmoorganj/math-tutor" },
-      { label: "JEE Tutor", href: "/india/banaras/mahmoorganj/jee-tuto" },
+      { label: "JEE Tutor", href: "/india/banaras/mahmoorganj/jee-tutor" },
       { label: "NEET Tutor", href: "/india/banaras/mahmoorganj/neet-tutor" },
       // { label: "earn-by-teaching", href: "/india/banaras/sigra/earn-by-teaching" },
     ],

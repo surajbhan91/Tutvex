@@ -1,5 +1,5 @@
 import { FastifyReply, FastifyRequest } from "fastify";
-import { getChatbotReply } from "../services/chatbot.service";
+import { getChatbotTurn } from "../services/chatbot.service";
 import ChatbotMessage from "../models/ChatbotMessage.model";
 
 interface ChatbotRequest {
@@ -28,7 +28,10 @@ export class ChatbotController {
         message,
       });
     }
-    const botReply = await getChatbotReply({ message, sessionId });
+    const { reply: botReply, role } = await getChatbotTurn({
+      message: typeof message === "string" ? message.slice(0, 1000) : "",
+      sessionId,
+    });
     // Save BOT message
     await ChatbotMessage.create({
       sessionId,
@@ -38,6 +41,7 @@ export class ChatbotController {
     return reply.send({
       success: true,
       reply: botReply,
+      role,
     });
   }
 }

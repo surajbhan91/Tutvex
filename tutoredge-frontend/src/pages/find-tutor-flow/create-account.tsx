@@ -118,7 +118,7 @@ if (redirect) {
   return (
     <>
       {/* ── Fonts ── */}
-      <style>{`
+      <style dangerouslySetInnerHTML={{ __html: `
         @import url('https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,600;0,700;1,400&family=DM+Sans:wght@300;400;500;600&display=swap');
         .font-lora   { font-family: 'Lora', Georgia, serif; }
         .font-dmsans { font-family: 'DM Sans', system-ui, sans-serif; }
@@ -194,7 +194,7 @@ if (redirect) {
           );
           background-size: 100% 28px;
         }
-      `}</style>
+      ` }} />
 
       <motion.div
         variants={pageVariant}

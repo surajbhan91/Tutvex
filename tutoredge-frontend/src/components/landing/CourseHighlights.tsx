@@ -124,7 +124,7 @@ const CourseHighlights = () => {
   return (
     <>
       {/* Google Fonts */}
-      <style>{`
+      <style dangerouslySetInnerHTML={{ __html: `
    
         // .font-lora   { font-family: 'Lora', Georgia, serif; }
         // .font-dmsans { font-family: 'DM Sans', system-ui, sans-serif; }
@@ -213,7 +213,7 @@ const CourseHighlights = () => {
         /* Chalk dust float */
         @keyframes dust-float { 0%,100%{opacity:.5;transform:translateY(0) scaleX(1)} 50%{opacity:.9;transform:translateY(-3px) scaleX(1.03)} }
         .dust-float { animation: dust-float 4s ease-in-out infinite; }
-      `}</style>
+      ` }} />
 
       <section className= {`${dmSans.className} "font-dmsans relative overflow-hidden bg-[#f5f0e8] py-16 sm:py-24`} >
 

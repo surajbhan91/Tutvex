@@ -146,7 +146,7 @@ const ComputerLearning = () => {
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Syne:wght@700;800&display=swap" rel="stylesheet" />
 
-        <style>{`
+        <style dangerouslySetInnerHTML={{ __html: `
           .cl-root { font-family: 'Nunito', sans-serif; }
           .cl-display { font-family: 'Syne', sans-serif; }
           .cl-cta-main {
@@ -181,7 +181,7 @@ const ComputerLearning = () => {
           ::-webkit-scrollbar { width: 6px; }
           ::-webkit-scrollbar-track { background: #f0fdf4; }
           ::-webkit-scrollbar-thumb { background: rgba(34,197,94,0.4); border-radius: 3px; }
-        `}</style>
+        ` }} />
       </Head>
 
       <div className="cl-root" style={{ background: '#f8fffe', minHeight: '100vh', overflowX: 'hidden' }}>

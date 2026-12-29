@@ -129,12 +129,31 @@ async getAllTutors(req: FastifyRequest, reply: FastifyReply) {
       ];
     }
 
-    const tutors = await User.find(filter)
+    // Sort and paginate on a small projection first. Tutor documents can embed base64
+    // profile images, and sorting whole documents exceeded MongoDB's 32 MB in-memory sort
+    // limit once skip + limit grew past a couple of dozen rows ("Sort exceeded memory
+    // limit"), so the request failed with a 500. A plain find().select().sort() still
+    // sorts the full documents, so the projection is done as an explicit pipeline stage
+    // before the sort. `_id` is the final tie-breaker so pages never overlap.
+    const pageRows = await User.aggregate([
+      { $match: filter },
+      { $project: { _id: 1, rating: 1, profileViews: 1, createdAt: 1 } },
+      { $sort: { rating: -1, profileViews: -1, createdAt: -1, _id: 1 } },
+      { $skip: skip },
+      { $limit: limit },
+    ]);
+
+    const pageIds = pageRows.map((row: any) => row._id);
+
+    const docs = await User.find({ _id: { $in: pageIds } })
       .select("-password -documents -location.pincode -location.coordinates")
-      .sort({ rating: -1, profileViews: -1, createdAt: -1 })
-      .skip(skip)
-      .limit(limit)
       .lean();
+
+    // `$in` does not preserve order: put the documents back in sorted order.
+    const byId = new Map(docs.map((doc: any) => [String(doc._id), doc]));
+    const tutors = pageIds
+      .map((id: any) => byId.get(String(id)))
+      .filter(Boolean);
 
     const total = await User.countDocuments(filter);
 
@@ -148,6 +167,7 @@ async getAllTutors(req: FastifyRequest, reply: FastifyReply) {
       },
     });
   } catch (err) {
+    console.error("getAllTutors error:", err);
     return reply.status(500).send({ message: "Failed to fetch tutors" });
   }
 }
