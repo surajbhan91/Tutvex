@@ -32,14 +32,19 @@ class create_quiz extends external_api {
             'attempts' => new external_value(PARAM_INT, 'Attempts allowed, 0 for unlimited', VALUE_DEFAULT, 1),
             'gift' => new external_value(PARAM_RAW, 'The questions in GIFT format'),
             'marks' => new external_multiple_structure(new external_value(PARAM_FLOAT, 'Marks of a question'), 'In question order'),
+            'kind' => new external_value(PARAM_ALPHA, 'test or exam', VALUE_DEFAULT, 'test'),
         ]);
     }
 
     public static function execute(int $courseid, string $name, string $intro, int $timelimit, int $timeopen,
-            int $timeclose, int $attempts, string $gift, array $marks): array {
+            int $timeclose, int $attempts, string $gift, array $marks, string $kind = 'test'): array {
         global $CFG, $DB;
         $p = self::validate_parameters(self::execute_parameters(), compact(
-            'courseid', 'name', 'intro', 'timelimit', 'timeopen', 'timeclose', 'attempts', 'gift', 'marks'));
+            'courseid', 'name', 'intro', 'timelimit', 'timeopen', 'timeclose', 'attempts', 'gift', 'marks', 'kind'));
+        $exam = $p['kind'] === 'exam';
+        if ($exam && ($p['timeclose'] <= 0 || $p['timelimit'] <= 0)) {
+            throw new \invalid_parameter_exception('An exam needs a time limit and a closing time.');
+        }
         $system = context_system::instance();
         self::validate_context($system);
         require_capability('local/tutvex:manage', $system);
@@ -65,17 +70,25 @@ class create_quiz extends external_api {
             'modulename' => 'quiz', 'course' => $course->id, 'section' => 1, 'visible' => 1,
             'name' => \core_text::substr($name, 0, 250),
             'introeditor' => ['text' => s($p['intro']), 'format' => FORMAT_HTML, 'itemid' => 0],
-            'cmidnumber' => '', 'groupmode' => 0, 'groupingid' => 0,
+            'cmidnumber' => $exam ? 'tutvex-exam' : 'tutvex-test', 'groupmode' => 0, 'groupingid' => 0,
             'timeopen' => $p['timeopen'], 'timeclose' => $p['timeclose'], 'timelimit' => $p['timelimit'],
             'overduehandling' => 'autosubmit', 'graceperiod' => 0,
-            'attempts' => $p['attempts'], 'grademethod' => QUIZ_GRADEHIGHEST, 'grade' => 10, 'questionsperpage' => 1,
+            'attempts' => $exam ? 1 : $p['attempts'], 'grademethod' => QUIZ_GRADEHIGHEST, 'grade' => 10, 'questionsperpage' => 1,
             'navmethod' => 'free', 'shuffleanswers' => 1, 'preferredbehaviour' => 'deferredfeedback',
             'quizpassword' => '', 'subnet' => '', 'browsersecurity' => '-', 'decimalpoints' => 2, 'questiondecimalpoints' => -1,
         ];
-        // The student sees answers, marks and the right answers once the attempt is handed in.
+        // A test: the student sees answers, marks and the right answers once the attempt is handed in.
+        // An exam: nothing but their own answers until the exam has closed, so answers cannot be passed on.
         foreach (\mod_quiz\admin\review_setting::fields() as $field => $unused) {
             foreach (['during', 'immediately', 'open', 'closed'] as $when) {
-                $module->{$field . $when} = ($when === 'during' && $field !== 'attempt') ? 0 : 1;
+                if ($field === 'attempt') {
+                    $on = 1;
+                } else if ($when === 'during') {
+                    $on = 0;
+                } else {
+                    $on = ($exam && $when !== 'closed') ? 0 : 1;
+                }
+                $module->{$field . $when} = $on;
             }
         }
         $created = create_module($module);

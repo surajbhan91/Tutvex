@@ -38,6 +38,12 @@ $functions = [
         'type' => 'write',
         'capabilities' => 'local/tutvex:manage',
     ],
+    'local_tutvex_quiz_kinds' => [
+        'classname' => 'local_tutvex\\external\\quiz_kinds',
+        'description' => 'Says which quizzes of tutor courses are exams.',
+        'type' => 'read',
+        'capabilities' => 'local/tutvex:manage',
+    ],
 ];
 
 $services = [
@@ -54,6 +60,7 @@ $services = [
             'local_tutvex_create_quiz',
             'local_tutvex_quiz_results',
             'local_tutvex_delete_quiz',
+            'local_tutvex_quiz_kinds',
             'core_webservice_get_site_info',
             'core_user_create_users',
             'core_user_update_users',

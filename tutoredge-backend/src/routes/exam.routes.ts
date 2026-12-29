@@ -1,4 +1,5 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import crypto from "crypto";
 import { Types } from "mongoose";
 import { authMiddleware, roleMiddleware } from "../middlewares/auth";
 import ParentRequest from "../models/ParentRequest";
@@ -48,6 +49,31 @@ function moodleFailure(reply: FastifyReply, req: FastifyRequest, error: unknown)
   return fail(reply, 500, "Something went wrong. Please try again.");
 }
 
+const cleanName = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "");
+
+/**
+ * Many assigned children exist only as a name on the parent's request, with no student profile.
+ * Such a child gets a steady id made from the parent and the name, so the tutor's tests reach them too.
+ */
+function namedChildId(parentId: unknown, name: unknown): string {
+  const hash = crypto.createHash("sha1").update(cleanName(name).toLowerCase()).digest("hex").slice(0, 12);
+  return `n${String(parentId)}x${hash}`;
+}
+const NAMED_CHILD = /^n([0-9a-f]{24})x[0-9a-f]{12}$/;
+
+/** A parent's children who can take tests: student profiles, then assigned children known only by name. */
+async function childrenOf(parentId: string): Promise<{ id: string; name: string; classGrade: string; profile: boolean }[]> {
+  const profiles = (await Student.find({ parent_id: parentId }).select("full_name class").lean()) as any[];
+  const list = profiles.map((s) => ({ id: String(s._id), name: s.full_name || "Student", classGrade: s.class || "", profile: true }));
+  const links = (await ParentRequest.find({ parent: parentId, status: "assigned", tutor: { $ne: null }, student: null }).select("studentName").lean()) as any[];
+  for (const link of links) {
+    const name = cleanName(link.studentName);
+    if (!name || list.some((c) => sameName(c.name, name))) continue;
+    list.push({ id: namedChildId(parentId, name), name, classGrade: "", profile: false });
+  }
+  return list;
+}
+
 /** Works out which Moodle person the caller is acting as, after checking they may. */
 async function resolvePerson(who: Caller, studentId: unknown): Promise<{ kind: "tutor" | "student"; tutvexId: string; fullName: string } | { error: string; status: number }> {
   if (who.role === "tutor") {
@@ -57,6 +83,12 @@ async function resolvePerson(who: Caller, studentId: unknown): Promise<{ kind: "
     return { kind: "tutor", tutvexId: String(who.id), fullName: (tutor as any).fullName || "Tutor" };
   }
   if (who.role === "parent") {
+    if (typeof studentId === "string" && NAMED_CHILD.test(studentId)) {
+      // Only this parent's own assigned child: the id is rebuilt from their requests, never trusted as sent.
+      const child = (await childrenOf(String(who.id))).find((c) => !c.profile && c.id === studentId);
+      if (!child) return { error: "Student not found.", status: 404 };
+      return { kind: "student", tutvexId: child.id, fullName: child.name };
+    }
     if (typeof studentId !== "string" || !Types.ObjectId.isValid(studentId)) return { error: "Choose a student.", status: 400 };
     const student = await Student.findOne({ _id: studentId, parent_id: who.id }).select("full_name").lean();
     if (!student) return { error: "Student not found.", status: 404 };
@@ -89,7 +121,7 @@ async function tutorSpace(tutorId: string): Promise<{ moodleId: number; courseId
 }
 
 /** One test as the apps show it. Marks are scaled to the test's maximum, the way Moodle reports them. */
-function shapeTest(quiz: any, attempts: any[], tutorName: string) {
+function shapeTest(quiz: any, attempts: any[], tutorName: string, kind: "test" | "exam" = "test") {
   const now = Date.now() / 1000;
   const maxGrade = Number(quiz.grade) || 0;
   const rawMax = Number(quiz.sumgrades) || 0;
@@ -121,6 +153,7 @@ function shapeTest(quiz: any, attempts: any[], tutorName: string) {
     id: Number(quiz.id),
     moduleId: Number(quiz.coursemodule),
     name: String(quiz.name || "Test"),
+    kind,
     description: plain(quiz.intro, 400),
     tutorName,
     opensAt: iso(opens),
@@ -139,15 +172,26 @@ function shapeTest(quiz: any, attempts: any[], tutorName: string) {
   };
 }
 
+/** Which quizzes of these courses are exams. Everything is a test when the examination site cannot say. */
+async function examIds(courseIds: number[]): Promise<Set<number>> {
+  try {
+    const found = await moodleCall<{ quizzes: any[] }>("local_tutvex_quiz_kinds", { courseids: courseIds });
+    return new Set((found?.quizzes || []).filter((q) => q.kind === "exam").map((q) => Number(q.quizid)));
+  } catch {
+    return new Set();
+  }
+}
+
 /** The tests in the given courses as one student sees them, with that student's attempts. */
 export async function loadStudentTests(studentMoodleId: number, courses: Map<number, string>) {
   const token = await moodleUserToken(studentMoodleId);
   const found = await moodleCall<{ quizzes: any[] }>("mod_quiz_get_quizzes_by_courses", { courseids: [...courses.keys()] }, token);
   const quizzes = (found?.quizzes || []).filter((q) => courses.has(Number(q.course)));
+  const exams = await examIds([...courses.keys()]);
   const tests = await Promise.all(
     quizzes.map(async (quiz) => {
       const result = await moodleCall<{ attempts: any[] }>("mod_quiz_get_user_quiz_attempts", { quizid: quiz.id, status: "all" }, token);
-      return shapeTest(quiz, result?.attempts || [], courses.get(Number(quiz.course)) || "");
+      return shapeTest(quiz, result?.attempts || [], courses.get(Number(quiz.course)) || "", exams.has(Number(quiz.id)) ? "exam" : "test");
     }),
   );
   return tests.filter((t) => t.hasQuestions);
@@ -204,6 +248,14 @@ export default async function examRoutes(app: FastifyInstance) {
     }
   });
 
+  // Parent: the children who can take tests (student profiles and assigned children known by name).
+  app.get("/exams/children", { preHandler: [authMiddleware, roleMiddleware(["parent"])] }, async (req, reply) => {
+    const who = caller(req);
+    if (!Types.ObjectId.isValid(who.id)) return fail(reply, 404, "Account not found.");
+    const children = await childrenOf(String(who.id));
+    return reply.send({ success: true, data: children.map(({ id, name, classGrade }) => ({ id, name, classGrade })) });
+  });
+
   // Parent (for one child): every test from the tutors assigned to that child, with attempts and marks.
   // Query: studentId.
   app.get("/exams/tests", { preHandler: [authMiddleware, roleMiddleware(["parent"])] }, async (req, reply) => {
@@ -257,6 +309,7 @@ export default async function examRoutes(app: FastifyInstance) {
       if (!space) return fail(reply, 404, "Account not found.");
       const links = await ParentRequest.find({ tutor: who.id, status: "assigned" }).select("student studentName parent").lean();
       const studentIds = new Set<string>();
+      const named = new Map<string, string>();
       for (const link of links as any[]) {
         if (link.student) {
           studentIds.add(String(link.student));
@@ -265,6 +318,7 @@ export default async function examRoutes(app: FastifyInstance) {
           const siblings = await Student.find({ parent_id: link.parent }).select("full_name").lean();
           const match = (siblings as any[]).find((s) => sameName(s.full_name, link.studentName));
           if (match) studentIds.add(String(match._id));
+          else if (cleanName(link.studentName)) named.set(namedChildId(link.parent, link.studentName), cleanName(link.studentName));
         }
       }
       const students = await Student.find({ _id: { $in: [...studentIds] } }).select("full_name class").lean();
@@ -272,11 +326,17 @@ export default async function examRoutes(app: FastifyInstance) {
         const moodleId = await ensureMoodleUser({ kind: "student", tutvexId: String(student._id), fullName: student.full_name || "Student" });
         await enrolStudent(moodleId, space.courseId);
       }
+      for (const [id, fullName] of named) {
+        const moodleId = await ensureMoodleUser({ kind: "student", tutvexId: id, fullName });
+        await enrolStudent(moodleId, space.courseId);
+      }
+      const exams = await examIds([space.courseId]);
       const found = await moodleCall<{ quizzes: any[] }>("mod_quiz_get_quizzes_by_courses", { courseids: [space.courseId] });
       const tests = (found?.quizzes || []).map((q) => ({
         id: Number(q.id),
         moduleId: Number(q.coursemodule),
         name: String(q.name || "Test"),
+        kind: exams.has(Number(q.id)) ? "exam" : "test",
         opensAt: iso(q.timeopen),
         closesAt: iso(q.timeclose),
         timeLimitMinutes: q.timelimit ? Math.round(Number(q.timelimit) / 60) : null,
@@ -287,7 +347,10 @@ export default async function examRoutes(app: FastifyInstance) {
       return reply.send({
         success: true,
         data: {
-          students: (students as any[]).map((s) => ({ id: String(s._id), name: s.full_name || "Student", classGrade: s.class || "" })),
+          students: [
+            ...(students as any[]).map((s) => ({ id: String(s._id), name: s.full_name || "Student", classGrade: s.class || "" })),
+            ...[...named].map(([id, name]) => ({ id, name, classGrade: "" })),
+          ],
           tests,
           managePath: `/course/view.php?id=${space.courseId}`,
         },
@@ -305,12 +368,14 @@ export default async function examRoutes(app: FastifyInstance) {
     if (!isMoodleConfigured()) return fail(reply, 503, "The examination system is not set up on this server.");
     const who = caller(req);
     const body = (req.body as any) || {};
+    const exam = body.kind === "exam";
+    const word = exam ? "exam" : "test";
     const name = typeof body.name === "string" ? body.name.replace(/\s+/g, " ").trim().slice(0, 120) : "";
-    if (name.length < 3) return fail(reply, 400, "Give the test a name.");
+    if (name.length < 3) return fail(reply, 400, `Give the ${word} a name.`);
     const description = typeof body.description === "string" ? body.description.trim().slice(0, 1000) : "";
     const minutes = body.timeLimitMinutes === undefined || body.timeLimitMinutes === null ? 0 : Number(body.timeLimitMinutes);
     if (!Number.isInteger(minutes) || minutes < 0 || minutes > 600) return fail(reply, 400, "The time limit must be between 1 and 600 minutes, or left empty.");
-    const attempts = body.attemptsAllowed === undefined || body.attemptsAllowed === null ? 1 : Number(body.attemptsAllowed);
+    const attempts = exam || body.attemptsAllowed === undefined || body.attemptsAllowed === null ? 1 : Number(body.attemptsAllowed);
     if (!Number.isInteger(attempts) || attempts < 0 || attempts > 10) return fail(reply, 400, "Attempts must be between 1 and 10, or 0 for unlimited.");
     const when = (value: unknown) => {
       if (value === undefined || value === null || value === "") return 0;
@@ -321,7 +386,10 @@ export default async function examRoutes(app: FastifyInstance) {
     const closes = when(body.closesAt);
     if (opens < 0 || closes < 0) return fail(reply, 400, "The opening or closing time is not a valid date.");
     if (closes && closes <= Date.now() / 1000) return fail(reply, 400, "The closing time must be in the future.");
-    if (opens && closes && closes <= opens) return fail(reply, 400, "The test must close after it opens.");
+    if (opens && closes && closes <= opens) return fail(reply, 400, `The ${word} must close after it opens.`);
+    if (exam && minutes < 1) return fail(reply, 400, "An exam needs a time limit.");
+    if (exam && !closes) return fail(reply, 400, "An exam needs a closing time. Marks are shown to students after it.");
+    if (exam && closes - Math.max(opens, Math.floor(Date.now() / 1000)) < minutes * 60) return fail(reply, 400, "The exam must stay open for at least its time limit.");
     const raw = Array.isArray(body.questions) ? body.questions : [];
     if (raw.length < 1) return fail(reply, 400, "Add at least one question.");
     if (raw.length > MAX_QUESTIONS) return fail(reply, 400, `A test can have at most ${MAX_QUESTIONS} questions.`);
@@ -344,10 +412,11 @@ export default async function examRoutes(app: FastifyInstance) {
         attempts,
         gift: toGiftFile(questions),
         marks: questions.map((q) => q.marks),
+        ...(exam ? { kind: "exam" } : {}),
       });
       return reply.status(201).send({
         success: true,
-        message: "Test created. Your students can see it now.",
+        message: exam ? "Exam created. Your students can see it now." : "Test created. Your students can see it now.",
         data: { id: Number(made.quizid), moduleId: Number(made.cmid), questions: Number(made.questions), maxMarks: Number(made.marks) },
       });
     } catch (error) {
