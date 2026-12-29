@@ -8,7 +8,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_tutvex';
-$plugin->version = 2026122901;
+$plugin->version = 2026122902;
 $plugin->requires = 2026042000; // Moodle 5.2.
 $plugin->maturity = MATURITY_BETA;
-$plugin->release = '0.1';
+$plugin->release = '0.2';

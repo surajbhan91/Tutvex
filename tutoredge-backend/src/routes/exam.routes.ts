@@ -3,6 +3,7 @@ import { Types } from "mongoose";
 import { authMiddleware, roleMiddleware } from "../middlewares/auth";
 import ParentRequest from "../models/ParentRequest";
 import Student from "../models/Student";
+import { MAX_QUESTIONS, TestQuestion, readQuestion, toGiftFile } from "../services/examQuestions";
 import User from "../models/User";
 import {
   MoodleError,
@@ -289,10 +290,115 @@ export default async function examRoutes(app: FastifyInstance) {
           students: (students as any[]).map((s) => ({ id: String(s._id), name: s.full_name || "Student", classGrade: s.class || "" })),
           tests,
           managePath: `/course/view.php?id=${space.courseId}`,
-          questionBankPath: `/question/edit.php?courseid=${space.courseId}`,
         },
       });
     } catch (error) {
+      return moodleFailure(reply, req, error);
+    }
+  });
+
+  const tutorOnly = { preHandler: [authMiddleware, roleMiddleware(["tutor"])] };
+
+  // Tutor: makes a test with its questions. Body: { name, description?, timeLimitMinutes?, opensAt?, closesAt?,
+  // attemptsAllowed?, questions: [{ kind, text, marks, options?, answerTrue?, answerNumber?, tolerance? }] }
+  app.post("/exams/tutor/tests", tutorOnly, async (req, reply) => {
+    if (!isMoodleConfigured()) return fail(reply, 503, "The examination system is not set up on this server.");
+    const who = caller(req);
+    const body = (req.body as any) || {};
+    const name = typeof body.name === "string" ? body.name.replace(/\s+/g, " ").trim().slice(0, 120) : "";
+    if (name.length < 3) return fail(reply, 400, "Give the test a name.");
+    const description = typeof body.description === "string" ? body.description.trim().slice(0, 1000) : "";
+    const minutes = body.timeLimitMinutes === undefined || body.timeLimitMinutes === null ? 0 : Number(body.timeLimitMinutes);
+    if (!Number.isInteger(minutes) || minutes < 0 || minutes > 600) return fail(reply, 400, "The time limit must be between 1 and 600 minutes, or left empty.");
+    const attempts = body.attemptsAllowed === undefined || body.attemptsAllowed === null ? 1 : Number(body.attemptsAllowed);
+    if (!Number.isInteger(attempts) || attempts < 0 || attempts > 10) return fail(reply, 400, "Attempts must be between 1 and 10, or 0 for unlimited.");
+    const when = (value: unknown) => {
+      if (value === undefined || value === null || value === "") return 0;
+      const time = new Date(String(value)).getTime();
+      return Number.isFinite(time) ? Math.floor(time / 1000) : -1;
+    };
+    const opens = when(body.opensAt);
+    const closes = when(body.closesAt);
+    if (opens < 0 || closes < 0) return fail(reply, 400, "The opening or closing time is not a valid date.");
+    if (closes && closes <= Date.now() / 1000) return fail(reply, 400, "The closing time must be in the future.");
+    if (opens && closes && closes <= opens) return fail(reply, 400, "The test must close after it opens.");
+    const raw = Array.isArray(body.questions) ? body.questions : [];
+    if (raw.length < 1) return fail(reply, 400, "Add at least one question.");
+    if (raw.length > MAX_QUESTIONS) return fail(reply, 400, `A test can have at most ${MAX_QUESTIONS} questions.`);
+    const questions: TestQuestion[] = [];
+    for (let i = 0; i < raw.length; i++) {
+      const question = readQuestion(raw[i], i + 1);
+      if (typeof question === "string") return fail(reply, 400, question);
+      questions.push(question);
+    }
+    try {
+      const space = await tutorSpace(who.id);
+      if (!space) return fail(reply, 404, "Account not found.");
+      const made = await moodleCall<any>("local_tutvex_create_quiz", {
+        courseid: space.courseId,
+        name,
+        intro: description,
+        timelimit: minutes * 60,
+        timeopen: opens,
+        timeclose: closes,
+        attempts,
+        gift: toGiftFile(questions),
+        marks: questions.map((q) => q.marks),
+      });
+      return reply.status(201).send({
+        success: true,
+        message: "Test created. Your students can see it now.",
+        data: { id: Number(made.quizid), moduleId: Number(made.cmid), questions: Number(made.questions), maxMarks: Number(made.marks) },
+      });
+    } catch (error) {
+      return moodleFailure(reply, req, error);
+    }
+  });
+
+  // Tutor: who has taken one of their tests, and the marks.
+  app.get("/exams/tutor/tests/:id/results", tutorOnly, async (req, reply) => {
+    if (!isMoodleConfigured()) return fail(reply, 503, "The examination system is not set up on this server.");
+    const quizId = Number((req.params as any).id);
+    if (!Number.isInteger(quizId) || quizId < 1) return fail(reply, 400, "Test not found.");
+    try {
+      const space = await tutorSpace(caller(req).id);
+      if (!space) return fail(reply, 404, "Account not found.");
+      // The course id comes from the signed-in tutor, so another tutor's test is simply not found.
+      const result = await moodleCall<any>("local_tutvex_quiz_results", { courseid: space.courseId, quizid: quizId });
+      const attempts = (result.attempts || []).map((a: any) => ({
+        id: Number(a.id),
+        studentId: String(a.studentidnumber || "").replace(/^tutvex-student-/, ""),
+        studentName: String(a.studentname || "Student"),
+        number: Number(a.attempt),
+        state: String(a.state),
+        marks: a.state === "finished" && a.graded ? Number(a.marks) : null,
+        needsMarking: a.state === "finished" && !a.graded,
+        startedAt: iso(a.timestart),
+        finishedAt: iso(a.timefinish),
+        reviewPath: a.state === "finished" ? `/mod/quiz/review.php?attempt=${Number(a.id)}` : null,
+      }));
+      return reply.send({
+        success: true,
+        data: { name: String(result.name), maxMarks: Number(result.maxmarks), questions: Number(result.questions), attempts },
+      });
+    } catch (error) {
+      if (error instanceof MoodleError && /invalidrecord|dml_missing_record/.test(error.code)) return fail(reply, 404, "Test not found.");
+      return moodleFailure(reply, req, error);
+    }
+  });
+
+  // Tutor: removes one of their tests together with its attempts.
+  app.delete("/exams/tutor/tests/:id", tutorOnly, async (req, reply) => {
+    if (!isMoodleConfigured()) return fail(reply, 503, "The examination system is not set up on this server.");
+    const quizId = Number((req.params as any).id);
+    if (!Number.isInteger(quizId) || quizId < 1) return fail(reply, 400, "Test not found.");
+    try {
+      const space = await tutorSpace(caller(req).id);
+      if (!space) return fail(reply, 404, "Account not found.");
+      await moodleCall("local_tutvex_delete_quiz", { courseid: space.courseId, quizid: quizId });
+      return reply.send({ success: true, message: "Test deleted." });
+    } catch (error) {
+      if (error instanceof MoodleError && /invalidrecord|dml_missing_record/.test(error.code)) return fail(reply, 404, "Test not found.");
       return moodleFailure(reply, req, error);
     }
   });

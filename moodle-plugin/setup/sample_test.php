@@ -22,13 +22,14 @@ $quiz = $DB->get_record('quiz', ['course' => $course->id, 'name' => $name]);
 if (!$quiz) {
     $module = (object) [
         'modulename' => 'quiz', 'course' => $course->id, 'section' => 1, 'visible' => 1,
-        'name' => $name, 'intro' => 'Five questions of different kinds. Staging sample.', 'introformat' => FORMAT_HTML,
+        'name' => $name, 'introeditor' => ['text' => 'Five questions of different kinds. Staging sample.', 'format' => FORMAT_HTML, 'itemid' => 0],
+        'cmidnumber' => '', 'groupmode' => 0, 'groupingid' => 0,
         'timeopen' => 0, 'timeclose' => 0, 'timelimit' => 10 * MINSECS, 'overduehandling' => 'autosubmit', 'graceperiod' => 0,
         'attempts' => 0, 'grademethod' => QUIZ_GRADEHIGHEST, 'grade' => 10, 'questionsperpage' => 1, 'navmethod' => 'free',
         'shuffleanswers' => 1, 'preferredbehaviour' => 'deferredfeedback', 'quizpassword' => '', 'subnet' => '',
         'browsersecurity' => '-', 'decimalpoints' => 2, 'questiondecimalpoints' => -1,
     ] ;
-    foreach (mod_quiz_admin_review_setting::fields() as $field => $unused) {
+    foreach (\mod_quiz\admin\review_setting::fields() as $field => $unused) {
         foreach (['during', 'immediately', 'open', 'closed'] as $when) {
             $module->{$field . $when} = ($when === 'during' && $field !== 'attempt') ? 0 : 1;
         }

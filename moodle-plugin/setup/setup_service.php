@@ -32,6 +32,9 @@ $caps = [
     'moodle/course:managegroups', 'moodle/site:accessallgroups', 'moodle/cohort:manage',
     'enrol/manual:enrol', 'enrol/manual:unenrol', 'moodle/role:assign',
     'mod/quiz:view', 'mod/quiz:viewreports', 'moodle/grade:viewall',
+    // Building and removing tests for tutors (local_tutvex_create_quiz / delete_quiz).
+    'moodle/course:manageactivities', 'mod/quiz:addinstance', 'mod/quiz:manage',
+    'moodle/question:add', 'moodle/question:managecategory', 'moodle/question:useall', 'moodle/question:editall',
 ];
 foreach ($caps as $cap) {
     if (get_capability_info($cap)) {
