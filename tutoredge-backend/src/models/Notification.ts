@@ -10,7 +10,11 @@ export type NotificationType =
   | "payment_received"
   | "withdrawal_approved"
   | "withdrawal_rejected"
-  | "conversion_created";
+  | "conversion_created"
+  | "live_class_scheduled"
+  | "live_class_updated"
+  | "live_class_started"
+  | "live_class_cancelled";
 
 export interface INotification extends Document {
   userId: Types.ObjectId;
@@ -40,6 +44,10 @@ const NotificationSchema = new Schema<INotification>(
         "withdrawal_approved",
         "withdrawal_rejected",
         "conversion_created",
+        "live_class_scheduled",
+        "live_class_updated",
+        "live_class_started",
+        "live_class_cancelled",
       ],
       required: true,
     },
