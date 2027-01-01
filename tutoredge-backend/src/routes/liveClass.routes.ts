@@ -122,6 +122,9 @@ async function findForCaller(id: string, who: Caller) {
   return LiveClass.findOne(filter).populate("tutor", POPULATE_TUTOR).populate("parent", POPULATE_PARENT);
 }
 
+const INVITE_GAP_MS = 20_000;
+const lastInviteAt = new Map<string, number>();
+
 async function notify(
   req: FastifyRequest,
   userId: string,
@@ -457,6 +460,35 @@ export default async function liveClassRoutes(app: FastifyInstance) {
     } catch (err) {
       req.log.error({ err }, "live class token failed");
       return fail(reply, 500, "Could not join the class.");
+    }
+  });
+
+  // Tutor calls the student into a class that is already running: the parent's devices get a
+  // notification again. At most one every 20 seconds per class, so the button cannot be used to spam.
+  app.post("/live-classes/:id/invite", tutorOnly, async (req, reply) => {
+    try {
+      const who = caller(req);
+      const found = await findForCaller((req.params as any).id, who);
+      if (!found) return fail(reply, 404, "Class not found.");
+      if (found.status !== "live") return fail(reply, 409, "Start the class first, then call the student.");
+      const key = String(found._id);
+      const last = lastInviteAt.get(key) || 0;
+      const waitMs = INVITE_GAP_MS - (Date.now() - last);
+      if (waitMs > 0) return fail(reply, 429, `Already called. Try again in ${Math.ceil(waitMs / 1000)} seconds.`);
+      lastInviteAt.set(key, Date.now());
+      if (lastInviteAt.size > 500) lastInviteAt.clear();
+      await notify(
+        req,
+        String((found.parent as any)._id || found.parent),
+        "live_class_started",
+        "Your tutor is calling you to class",
+        `${(found.tutor as any)?.fullName || "Your tutor"} is waiting in the ${found.subject} class for ${found.studentName}. Tap to join now.`,
+        key
+      );
+      return reply.send({ success: true, message: "Student called." });
+    } catch (err) {
+      req.log.error({ err }, "live class invite failed");
+      return fail(reply, 500, "Could not call the student.");
     }
   });
 
