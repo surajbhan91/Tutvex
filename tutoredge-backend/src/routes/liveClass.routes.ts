@@ -7,7 +7,8 @@ import ParentRequest from "../models/ParentRequest";
 import User from "../models/User";
 import notificationService from "../services/notification.service";
 import fcmService from "../services/fcm.service";
-import { saveFile } from "../utils/upload";
+import fs from "fs";
+import { findClassFile, looksLike, storeClassFile } from "../services/classFiles";
 import {
   closeRoom,
   createJoinToken,
@@ -548,6 +549,20 @@ export default async function liveClassRoutes(app: FastifyInstance) {
     }
   });
 
+  // A shared class file, by the long random name it was stored under. No sign-in: a phone's browser
+  // or PDF viewer opens it directly, and the name cannot be guessed.
+  app.get("/live-classes/file/:name", async (req, reply) => {
+    const found = await findClassFile(String((req.params as any).name || ""));
+    if (!found) return fail(reply, 404, "File not found.");
+    return reply
+      .header("Content-Type", found.mime)
+      .header("Content-Length", found.size)
+      .header("Content-Disposition", `inline; filename="tutvex-class-file${found.path.slice(found.path.lastIndexOf("."))}"`)
+      .header("X-Content-Type-Options", "nosniff")
+      .header("Cache-Control", "private, max-age=86400")
+      .send(fs.createReadStream(found.path));
+  });
+
   // Share a PDF or picture in a running class. Returns where the other side can fetch it.
   app.post("/live-classes/:id/files", participant, async (req, reply) => {
     try {
@@ -566,10 +581,14 @@ export default async function liveClassRoutes(app: FastifyInstance) {
       if (!buffer.length) return fail(reply, 400, "The file is empty.");
       const original = cleanText(part.filename, 120).replace(/[^\w.\- ]/g, "_") || `file${ext}`;
       const safeName = original.toLowerCase().endsWith(ext) || (ext === ".jpg" && /\.jpe?g$/i.test(original)) ? original : `${original}${ext}`;
-      const saved = await saveFile(buffer, safeName, mime);
+      if (!looksLike(buffer, ext)) return fail(reply, 415, "That file is not a real PDF or picture.");
+      // Kept on this server, so it can always be opened and downloaded later.
+      const stored = await storeClassFile(buffer, ext);
+      const proto = String(req.headers["x-forwarded-proto"] || req.protocol || "https").split(",")[0].trim();
+      const base = (process.env.PUBLIC_API_URL || `${proto}://${req.headers.host}/api/v1`).replace(/\/+$/, "");
       const file = {
         name: safeName,
-        url: saved.url,
+        url: `${base}/live-classes/file/${stored}`,
         mime,
         size: buffer.length,
         uploadedBy: who.role === "tutor" ? ("tutor" as const) : ("parent" as const),
