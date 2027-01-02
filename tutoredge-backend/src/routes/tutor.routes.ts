@@ -293,7 +293,7 @@ app.post(
         tags: ["Tutor"],
         summary: "Upload study material (multipart/form-data)",
         consumes: ["multipart/form-data"],
-        body: { type: "object" }, // multipart - validation done in controller
+        // No body schema: a multipart body is read in the controller, and a schema here refused every upload.
         response: {
           200: {
             type: "object",

@@ -10,6 +10,8 @@ import multipart from "@fastify/multipart";
 import fastifyStatic from "@fastify/static";
 import path from "path";
 import tutorRoutes from "./routes/tutor.routes";
+import tutorMediaRoutes from "./routes/tutorMedia.routes";
+import timetableRoutes from "./routes/timetable.routes";
 import cors from "@fastify/cors";
 import { otpRoutes } from "./routes/otp.routes";
 import userRoutes from "./routes/user.routes";
@@ -38,6 +40,7 @@ import webhookRoutes from "./routes/webhook.routes";
 import notificationRoutes from "./routes/notification.routes";
 import adminMonetizationRoutes from "./routes/adminMonetization.routes";
 import healthRoutes from "./routes/health.routes";
+import scheduleRoutes from "./routes/schedule.routes";
 import doubtExpertRoutes from "./routes/doubtExpert.routes";
 import liveClassRoutes from "./routes/liveClass.routes";
 import examRoutes from "./routes/exam.routes";
@@ -149,6 +152,7 @@ app.register(contactRoutes, { prefix: "/api/v1" });
   app.register(authRoutes, { prefix: "/api/v1" });
   app.register(parentRoutes, { prefix: "/api/v1" });
   app.register(tutorRoutes, { prefix: "/api/v1" });
+  app.register(scheduleRoutes, { prefix: "/api/v1" });
   app.register(studentRoutes, { prefix: "/api/v1" });
   // app.register(otpRoutes, { prefix: "/api" });
 // OTP routes
@@ -176,7 +180,9 @@ app.register(contactRoutes, { prefix: "/api/v1" });
   app.register(adminMonetizationRoutes, { prefix: "/api/v1/admin/monetization" });
   app.register(doubtExpertRoutes, { prefix: "/api/v1" });
   app.register(liveClassRoutes, { prefix: "/api/v1" });
-app.register(examRoutes, { prefix: "/api/v1" });
+  app.register(examRoutes, { prefix: "/api/v1" });
+  app.register(tutorMediaRoutes, { prefix: "/api/v1" });
+  app.register(timetableRoutes, { prefix: "/api/v1" });
 
   return app;
 }

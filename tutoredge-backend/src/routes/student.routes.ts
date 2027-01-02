@@ -45,7 +45,8 @@ export default async function studentRoutes(app: FastifyInstance) {
   app.post(
     "/tutor/student-assignments/:id/check",
     {
-      preHandler: [authMiddleware, roleMiddleware(["student"])],
+      // Only the tutor marks work as checked (the handler also checks it is their own student).
+      preHandler: [authMiddleware, roleMiddleware(["tutor"])],
     },
     StudentController.checkAssignment
   );

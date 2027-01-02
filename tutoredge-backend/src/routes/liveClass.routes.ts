@@ -77,6 +77,44 @@ function displayStatus(c: Pick<ILiveClass, "status" | "scheduledAt" | "durationM
   return Date.now() > missedAt ? "missed" : "scheduled";
 }
 
+// A class whose tutor left without ending it (app closed, phone died) would stay "live" for ever,
+// and the parent would keep seeing "Join class". Long after its planned end it is completed here,
+// with the attendance the server itself saw.
+const FORGOTTEN_AFTER_MINUTES = 90;
+
+async function closeForgottenClasses(req: FastifyRequest, scope: Record<string, unknown>) {
+  try {
+    const live = await LiveClass.find({ ...scope, status: "live" }).limit(20);
+    const now = Date.now();
+    for (const c of live) {
+      const startedAt = c.startedAt || c.scheduledAt;
+      const plannedEnd = Math.max(startedAt.getTime(), c.scheduledAt.getTime()) + c.durationMinutes * 60_000;
+      if (now < plannedEnd + FORGOTTEN_AFTER_MINUTES * 60_000) continue;
+      // The class is taken to have ended when the last person left, or at its planned end.
+      const lastSeen = Math.max(c.tutorLeftAt?.getTime() || 0, c.studentLeftAt?.getTime() || 0);
+      const endedAt = new Date(lastSeen > startedAt.getTime() ? Math.min(lastSeen, now) : plannedEnd);
+      const done = await LiveClass.findOneAndUpdate(
+        { _id: c._id, status: "live" },
+        {
+          $set: {
+            status: "completed",
+            endedAt,
+            durationSeconds: Math.max(0, Math.round((endedAt.getTime() - startedAt.getTime()) / 1000)),
+            attendance: !c.studentJoinedAt
+              ? "absent"
+              : c.studentJoinedAt.getTime() - startedAt.getTime() > LATE_AFTER_MINUTES * 60_000
+                ? "late"
+                : "present",
+          },
+        }
+      );
+      if (done && isLiveKitConfigured()) closeRoom(c.roomName).catch(() => undefined);
+    }
+  } catch (err) {
+    req.log.warn({ err }, "could not close forgotten classes");
+  }
+}
+
 function serialize(c: any, role: Caller["role"]) {
   const tutor = c.tutor && typeof c.tutor === "object" && c.tutor._id ? c.tutor : null;
   const parent = c.parent && typeof c.parent === "object" && c.parent._id ? c.parent : null;
@@ -269,6 +307,7 @@ export default async function liveClassRoutes(app: FastifyInstance) {
       const filter: any = {};
       if (who.role === "tutor") filter.tutor = who.id;
       else if (who.role === "parent") filter.parent = who.id;
+      await closeForgottenClasses(req, filter);
       const all = await LiveClass.find(filter)
         .populate("tutor", POPULATE_TUTOR)
         .populate("parent", POPULATE_PARENT)
@@ -570,7 +609,10 @@ export default async function liveClassRoutes(app: FastifyInstance) {
       const found = await findForCaller((req.params as any).id, who);
       if (!found) return fail(reply, 404, "Class not found.");
       if (found.status !== "live") return fail(reply, 409, "Files can be shared only while the class is running.");
-      if (found.files.length >= MAX_FILES_PER_CLASS) return fail(reply, 409, "This class already has the maximum number of files.");
+      // The tutor's saved board notes are never refused for being one file too many: they are the
+      // one thing a student must be able to get after class.
+      const isNotes = who.role === "tutor" && String((req.query as any)?.notes || "") === "1";
+      if (found.files.length >= MAX_FILES_PER_CLASS + (isNotes ? 10 : 0)) return fail(reply, 409, "This class already has the maximum number of files.");
       const part = await (req as any).file();
       if (!part) return fail(reply, 400, "No file was sent.");
       const mime = String(part.mimetype || "").toLowerCase();

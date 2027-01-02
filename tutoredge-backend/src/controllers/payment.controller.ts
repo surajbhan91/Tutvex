@@ -17,9 +17,6 @@ export const payMonthlyFee = async (
   reply: FastifyReply
 ) => {
   try {
-    console.log("🔥 HIT /payments/parent/pay");
-    console.log("👉 USER:", req.user);
-    console.log("👉 BODY:", req.body);
     const parentId = req.user!.id;
     const { parentRequestId, month, year } = req.body as any;
 
@@ -30,11 +27,19 @@ export const payMonthlyFee = async (
       });
     }
 
+    // A fee is for a real month, near now: not month 13, not a year far away.
+    const m = Number(month);
+    const y = Number(year);
+    const thisYear = new Date().getFullYear();
+    if (!Number.isInteger(m) || m < 1 || m > 12 || !Number.isInteger(y) || y < thisYear - 1 || y > thisYear + 1) {
+      return reply.status(400).send({ success: false, message: "Choose a valid month." });
+    }
+
     const payment = await createMonthlyPayment(
       parentId,
-      parentRequestId,
-      month,
-      year
+      String(parentRequestId),
+      m,
+      y
     );
 
    return reply.status(200).send({

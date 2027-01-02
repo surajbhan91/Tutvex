@@ -96,15 +96,6 @@ export const createMonthlyPayment = async (
     throw new Error("Parent request not found");
   }
 
-  // 🔥 DEBUG (keep this for now)
-  console.log("🧠 ParentRequest =", {
-    id: request._id.toString(),
-    status: request.status,
-    parent: request.parent?.toString(),
-    student: request.student,
-    studentName: (request as any).studentName,
-  });
-
   // 🔐 Ownership check
   if (request.parent.toString() !== parentId) {
     throw new Error("Unauthorized access");
@@ -171,7 +162,8 @@ export const getParentPaymentDashboard = async (parentId: string) => {
   const lastMonthYear = currentMonth === 1 ? currentYear - 1 : currentYear;
 
   // All payments of parent
-  const payments = await Payment.find({ parent: parentId })
+  // Only fees that were actually paid count. A record that was started and never paid is not money received.
+  const payments = await Payment.find({ parent: parentId, status: "paid" })
     .populate("student", "full_name")
     .populate("tutor", "fullName");
 
@@ -204,7 +196,7 @@ for (const parentReq of activeRequests) {
   const tutor: any = parentReq.tutor;
   const student: any = parentReq.student;
 
-  const expected = tutor.price;
+  const expected = Number(tutor?.price) || 0;
 
 const paidThisMonth = payments.find(
   p =>
@@ -261,6 +253,8 @@ export const getTutorPaymentDashboard = async (tutorId: string) => {
   let pendingSettlement = 0;
 
   payments.forEach(p => {
+    // A fee the parent has not paid yet is not an earning. It still shows in the history below, marked pending.
+    if (p.status !== "paid") return;
     totalEarning += p.amount;
 
     if (p.month === currentMonth && p.year === currentYear) {
@@ -323,7 +317,8 @@ export const getAllPaymentsForAdmin = async () => {
    4️⃣ ADMIN – PENDING SETTLEMENTS (Tutor-wise)
 ========================================================= */
 export const getPendingSettlements = async () => {
-  const payments = await Payment.find({ settlementStatus: "pending" })
+  // Only money that has come in can be owed to a tutor.
+  const payments = await Payment.find({ settlementStatus: "pending", status: "paid" })
     .populate("tutor", "fullName email")
     .populate("student", "full_name")
     .populate("parentRequest", "studentName");
@@ -376,7 +371,8 @@ export const getParentPaymentSummary = async (parentId: string) => {
   const lastMonth = month === 1 ? 12 : month - 1;
   const lastMonthYear = month === 1 ? year - 1 : year;
 
-  const payments = await Payment.find({ parent: parentId })
+  // Only fees that were actually paid count. A record that was started and never paid is not money received.
+  const payments = await Payment.find({ parent: parentId, status: "paid" })
     .populate("student", "full_name")
     .populate("tutor", "fullName")
     .populate("parentRequest", "studentName");
@@ -413,12 +409,12 @@ export const getParentPaymentSummary = async (parentId: string) => {
 
     const paidThisMonth = payments.find(
       p =>
-        String(p.parentRequest) === String(req._id) &&
+        String((p.parentRequest as any)?._id || p.parentRequest) === String(req._id) &&
         p.month === month &&
         p.year === year
     );
 
-    const expected = tutor.price;
+    const expected = Number(tutor?.price) || 0;
     const due = paidThisMonth ? 0 : expected;
     totalDue += due;
 

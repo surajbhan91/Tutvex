@@ -213,10 +213,16 @@ async submitAssignment(
       });
     }
 
-    // 🔥 STEP 1: find assignment already assigned by tutor
-    const studentAssignment = await StudentAssignment.findOne({
-      assignment_id: assignmentId,
-    });
+    // The same assignment can be given to many students. Pick the record of THIS parent's child;
+    // when two of their children have it, the app says which one with ?studentAssignmentId=.
+    const ownChildren = await Student.find({ parent_id: user.id }).select("_id").lean();
+    const ownIds = ownChildren.map((s: any) => s._id);
+    const wanted = String((req.query as any)?.studentAssignmentId || "");
+    const lookup: any = { assignment_id: assignmentId, student_id: { $in: ownIds } };
+    if (/^[a-f0-9]{24}$/i.test(wanted)) lookup._id = wanted;
+    const studentAssignment = /^[a-f0-9]{24}$/i.test(String(assignmentId))
+      ? await StudentAssignment.findOne(lookup).sort({ status: 1, createdAt: 1 })
+      : null;
 
     if (!studentAssignment) {
       return reply.status(404).send({
@@ -302,7 +308,7 @@ async checkAssignment(req: FastifyRequest, reply: FastifyReply) {
   try {
     const tutor = (req as any).user;
     const { id } = req.params as any;
-    const { marks, feedback } = req.body as any;
+    const { marks, feedback } = (req.body || {}) as any;
 
     if (!tutor || tutor.role !== "tutor") {
       return reply.status(403).send({ error: "Forbidden" });
@@ -318,8 +324,15 @@ async checkAssignment(req: FastifyRequest, reply: FastifyReply) {
       return reply.status(403).send({ error: "Not your student" });
     }
 
-    sa.marks = marks;
-    sa.feedback = feedback;
+    if (sa.status === "assigned") {
+      return reply.status(409).send({ error: "Nothing has been submitted yet" });
+    }
+    const score = marks === undefined || marks === null || marks === "" ? undefined : Number(marks);
+    if (score !== undefined && (!Number.isFinite(score) || score < 0 || score > 1000)) {
+      return reply.status(400).send({ error: "Marks must be a number" });
+    }
+    sa.marks = score as any;
+    sa.feedback = typeof feedback === "string" ? feedback.trim().slice(0, 1000) : "";
     sa.status = "checked";
 
     await sa.save();

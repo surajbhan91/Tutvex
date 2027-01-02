@@ -20,9 +20,10 @@ export class RazorpayService {
     planSlug: string
   ): Promise<any> {
     const options = {
-      amount: amount * 100, // Convert to paise
+      amount: Math.round(amount * 100), // paise
       currency: "INR",
-      receipt: `sub_${tutorId}_${Date.now()}`,
+      // Razorpay refuses a receipt longer than 40 characters; the full tutor id is in the notes.
+      receipt: `sub_${String(tutorId).slice(-8)}_${Date.now()}`,
       notes: {
         tutorId,
         planSlug,
@@ -43,9 +44,10 @@ export class RazorpayService {
     credits: number
   ): Promise<any> {
     const options = {
-      amount: amount * 100, // Convert to paise
+      amount: Math.round(amount * 100), // paise
       currency: "INR",
-      receipt: `credit_${tutorId}_${Date.now()}`,
+      // Razorpay refuses a receipt longer than 40 characters; the full tutor id is in the notes.
+      receipt: `credit_${String(tutorId).slice(-8)}_${Date.now()}`,
       notes: {
         tutorId,
         credits: credits.toString(),

@@ -1,4 +1,5 @@
 import razorpayService from "./razorpay.service";
+import { confirmPayment } from "./razorpayCheck";
 import subscriptionService from "./subscription.service";
 import walletService from "./wallet.service";
 import { Types } from "mongoose";
@@ -42,15 +43,10 @@ export class MonetizationService {
     razorpayPaymentId: string,
     razorpaySignature: string
   ): Promise<any> {
-    // Verify signature
-    const isValid = razorpayService.verifyPaymentSignature(
-      razorpayOrderId,
-      razorpayPaymentId,
-      razorpaySignature
-    );
-
-    if (!isValid) {
-      throw new Error("Payment verification failed. Invalid signature.");
+    // The payment must be real, and must be the one made for this tutor and this plan.
+    const paid = await confirmPayment(razorpayOrderId, razorpayPaymentId, razorpaySignature);
+    if (paid.notes.type !== "subscription" || paid.notes.tutorId !== String(tutorId) || paid.notes.planSlug !== planSlug) {
+      throw new Error("This payment was not made for this plan.");
     }
 
     // Activate subscription
@@ -111,16 +107,15 @@ export class MonetizationService {
     razorpayPaymentId: string,
     razorpaySignature: string
   ): Promise<any> {
-    // Verify signature
-    const isValid = razorpayService.verifyPaymentSignature(
-      razorpayOrderId,
-      razorpayPaymentId,
-      razorpaySignature
-    );
-
-    if (!isValid) {
-      throw new Error("Payment verification failed. Invalid signature.");
+    // The payment must be real and made by this tutor for a credit pack. How many credits and for
+    // how much comes from the order this server created, never from what the app sends.
+    const paid = await confirmPayment(razorpayOrderId, razorpayPaymentId, razorpaySignature);
+    const bought = Number.parseInt(paid.notes.credits || "", 10);
+    if (paid.notes.type !== "credit_purchase" || paid.notes.tutorId !== String(tutorId) || !Number.isInteger(bought) || bought <= 0) {
+      throw new Error("This payment was not made for lead credits.");
     }
+    credits = bought;
+    amount = paid.amountPaise / 100;
 
     // Add credits to wallet
     const result = await walletService.purchaseCredits(
